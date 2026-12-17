@@ -382,22 +382,20 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "POST" && (pathname === "/api/register" || pathname === "/api/login")) {
     try {
       const body = await readBody(req);
-      const email = String(body.email || "").trim().toLowerCase();
+      const rawPhone = String(body.phone || "").trim();
+      const phone = normalizePhone(rawPhone);
+      const legacyEmail = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        return send(res, 400, { error: "Укажите корректный e-mail." });
-      }
+      if (pathname === "/api/register" && !phone) return send(res, 400, { error: "Укажите корректный номер телефона." });
+      if (pathname === "/api/login" && !phone && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(legacyEmail)) return send(res, 400, { error: "Укажите номер телефона." });
       if (password.length < 6 || password.length > 200) {
         return send(res, 400, { error: "Пароль должен содержать минимум 6 символов." });
       }
       const users = readUsers();
 
       if (pathname === "/api/register") {
-        if (email === ADMIN_EMAIL) {
-          return send(res, 403, { error: "Этот e-mail зарезервирован." });
-        }
-        if (users.some((u) => u.email === email)) {
-          return send(res, 409, { error: "Этот e-mail уже зарегистрирован." });
+        if (users.some((u) => u.phone && normalizePhone(u.phone) === phone)) {
+          return send(res, 409, { error: "Этот номер телефона уже зарегистрирован." });
         }
         const name = String(body.name || "").trim().slice(0, 100);
         if (!name) {
@@ -407,8 +405,8 @@ const server = http.createServer(async (req, res) => {
         const user = {
           id: crypto.randomUUID(),
           name,
-          email,
-          phone: null,
+          email: null,
+          phone,
           salt: credentials.salt,
           passwordHash: credentials.hash,
           points: 0,
@@ -426,9 +424,10 @@ const server = http.createServer(async (req, res) => {
       }
 
       // login
-      const user = users.find((u) => u.email === email);
+      // Phone is the primary login identifier. Existing administrator/legacy accounts can still use email.
+      const user = phone ? users.find((u) => u.phone && normalizePhone(u.phone) === phone) : users.find((u) => String(u.email || "").toLowerCase() === legacyEmail);
       if (!user || !(await verifyPassword(password, user))) {
-        return send(res, 401, { error: "Проверьте e-mail и пароль." });
+        return send(res, 401, { error: "Проверьте номер телефона и пароль." });
       }
       if (user.banned) {
         return send(res, 403, { error: "Аккаунт заблокирован. Обратитесь в кафе." });
@@ -728,7 +727,7 @@ const server = http.createServer(async (req, res) => {
       const normalized = items.slice(0, 50).map((x) => ({
         name: String(x.name || "").trim().slice(0, 120),
         price: Number(x.price) || 0,
-        qty: Math.max(1, Math.min(99, Number(x.qty) || 1)),
+        qty: Math.max(1, Math.min(100000, Math.floor(Number(x.qty) || 1))),
         cat: String(x.cat || "").trim().slice(0, 60)
       })).filter((x) => x.name);
       if (!normalized.length) return send(res, 400, { error: "Нет позиций заказа." });
