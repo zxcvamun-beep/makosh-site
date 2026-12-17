@@ -255,11 +255,21 @@ footer { margin-top: auto; flex-shrink: 0; }
 
 
 /* Floating customer support shortcut */
-.support-float{position:fixed;right:26px;bottom:26px;z-index:1200;width:68px;height:68px;border:1px solid rgba(255,255,255,.85);border-radius:50%;background:#fff;box-shadow:0 7px 26px rgba(0,0,0,.24);display:flex;align-items:center;justify-content:center;padding:5px;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease}
+.support-float{position:fixed;left:26px;bottom:26px;z-index:1200;width:68px;height:68px;border:1px solid rgba(255,255,255,.85);border-radius:50%;background:#fff;box-shadow:0 7px 26px rgba(0,0,0,.24);display:flex;align-items:center;justify-content:center;padding:5px;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease}
 .support-float:hover{transform:translateY(-3px);box-shadow:0 10px 30px rgba(0,0,0,.28)}
 .support-float img{display:block;width:100%;height:100%;object-fit:contain}
 .support-float[hidden]{display:none!important}
-@media(max-width:600px){.support-float{right:17px;bottom:18px;width:62px;height:62px}}
+@media(max-width:600px){.support-float{left:17px;bottom:18px;width:62px;height:62px}}
+.support-chat{position:fixed;left:26px;bottom:108px;z-index:1199;width:min(380px,calc(100vw - 32px));height:min(520px,calc(100vh - 145px));background:#fff;border:1px solid #e8e2d8;border-radius:16px;box-shadow:0 16px 55px rgba(0,0,0,.24);display:flex;flex-direction:column;overflow:hidden;color:#28251f}
+.support-chat[hidden]{display:none!important}
+.support-chat-head{display:flex;align-items:center;justify-content:space-between;padding:15px 17px;background:#28251f;color:#fff}
+.support-chat-head strong{font:20px Georgia,serif}.support-chat-head small{display:block;color:#ddd5c9;font-size:12px;margin-top:3px}
+.support-chat-close{border:0;background:transparent;color:#fff;font-size:26px;cursor:pointer;padding:0 4px}
+.support-chat-body{padding:14px;overflow:auto;flex:1;background:#faf9f6}
+.support-chat-body #messageThread>div:first-child{max-height:none!important;height:100%;overflow:auto!important;background:#fff}
+.support-chat-body .admin-form{display:flex;flex-direction:column;gap:8px}
+.support-chat-body textarea{width:100%;min-height:76px;resize:vertical}
+@media(max-width:600px){.support-chat{left:12px;bottom:92px;width:calc(100vw - 24px);height:min(72vh,540px)}}
 </style>
 </head>
 <body>
@@ -273,7 +283,8 @@ footer { margin-top: auto; flex-shrink: 0; }
 <header><div class="wrap head">
 <a class="logo" href="#home"><span class="logo-mark">М</span><span>Макошь<small>КАФЕ · ЗЕРНОГРАД</small></span></a>
 <nav class="desktop-nav"><a href="#home">Главная</a><a href="#reviews">Отзывы</a><a href="#booking">Забронировать столик</a><a href="#delivery">Меню</a><a href="#news">Новости</a><a href="#cart">Корзина</a><a href="#profile">Мой профиль</a><a href="#support" id="supportNavLink" hidden>Тех. поддержка</a></nav><div class="head-actions"><button class="head-link" id="profileShortcut">Кабинет гостя</button><button class="head-pill" id="cartShortcut">Моя корзина · <span id="cartCount">0</span></button><button class="hamb" id="hamb" aria-label="Открыть меню" aria-expanded="false"><span></span><span></span><span></span></button></div>
-<button class="support-float" id="supportFloat" type="button" aria-label="Тех. поддержка" title="Тех. поддержка" hidden onclick="location.hash='#support'"><img src="/assets/support-headphones.png" alt="Белые наушники"></button><nav class="nav-pop" id="nav"><a href="#home">Главная</a><a href="#reviews">Отзывы</a><a href="#booking">Забронировать столик</a><a href="#delivery">Меню</a><a href="#news">Новости</a><a href="#cart">Корзина</a><a href="#profile">Мой профиль</a><a href="#support" id="supportMobileLink" hidden>Тех. поддержка</a></nav>
+<button class="support-float" id="supportFloat" type="button" aria-label="Тех. поддержка" title="Тех. поддержка" hidden onclick="toggleSupportChat(true)"><img src="/assets/support-headphones.png" alt="Наушники"></button>
+<section class="support-chat" id="supportChat" aria-label="Тех. поддержка" hidden><div class="support-chat-head"><div><strong>Тех. поддержка</strong><small>Напишите нам, мы поможем</small></div><button class="support-chat-close" type="button" aria-label="Закрыть" onclick="toggleSupportChat(false)">×</button></div><div class="support-chat-body" id="supportChatBody"><div id="messageThread"><p class="hint">Загрузка…</p></div></div></section><nav class="nav-pop" id="nav"><a href="#home">Главная</a><a href="#reviews">Отзывы</a><a href="#booking">Забронировать столик</a><a href="#delivery">Меню</a><a href="#news">Новости</a><a href="#cart">Корзина</a><a href="#profile">Мой профиль</a><a href="#support" id="supportMobileLink" hidden>Тех. поддержка</a></nav>
 </div></header>
 <main>
 <section class="page active" id="home">
@@ -377,6 +388,7 @@ async function editMenuItem(id){const p=products.find(x=>String(x.id)===String(i
 function fillMenuForm(p){$("menuEditId").value=p.id;$("menuName").value=p.name||"";$("menuDesc").value=p.desc||"";$("menuPrice").value=p.price;$("menuCat").value=p.cat||"";$("menuImg").value=p.img||"";$("menuTag").value=p.tag||"";$("menuName").focus()}
 async function saveMenuItem(e){e.preventDefault();const payload={id:$("menuEditId").value||undefined,name:$("menuName").value.trim(),desc:$("menuDesc").value.trim(),price:Number($("menuPrice").value),cat:$("menuCat").value.trim()||"Другое",img:$("menuImg").value.trim()||"assets/menu/uds_fixed/uds-01.webp",tag:$("menuTag").value.trim()};try{await api("/api/admin/menu",{method:"POST",body:JSON.stringify(payload)});notify("Меню обновлено");resetMenuForm();await loadMenu();loadAdminMenu()}catch(err){notify(err.message)}return false}
 async function deleteMenuItem(id){if(!confirm("Удалить это блюдо из меню?"))return;try{await api("/api/admin/menu/"+encodeURIComponent(id),{method:"DELETE"});notify("Блюдо удалено");await loadMenu();loadAdminMenu()}catch(err){notify(err.message)}}
+function toggleSupportChat(force){const panel=$("supportChat"),u=user();if(!panel)return;if(!u){openAuth(false);return}const show=typeof force==="boolean"?force:panel.hidden;panel.hidden=!show;if(show){openMessageThread(u.id);}}
 async function loadMessageCenter(){
  const box=$("messageCenterContent"); if(!box||!user()) return;
  try{
