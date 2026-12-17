@@ -195,6 +195,13 @@ function getSessionUser(req) {
 }
 
 
+
+function normalizeOrderStatus(st) {
+  const s = st || "new";
+  if (s === "pending" || s === "confirmed") return s === "confirmed" ? "in_progress" : "new";
+  return s;
+}
+
 function orderStatsForUser(orders, userId, userEmail) {
   const list = orders.filter((o) => {
     if (userId && o.userId && String(o.userId) === String(userId)) return true;
@@ -207,7 +214,7 @@ function orderStatsForUser(orders, userId, userEmail) {
   let turnover = 0;
   let returnedSum = 0;
   for (const o of list) {
-    const st = o.status || "pending";
+    const st = o.status || "new";
     const pay = Number(o.payable) || 0;
     if (st === "returned") {
       returns += 1;
@@ -231,7 +238,7 @@ function orderStatsForUser(orders, userId, userEmail) {
       createdAt: o.createdAt,
       payable: o.payable,
       total: o.total,
-      status: o.status || "pending",
+      status: normalizeOrderStatus(o.status),
       items: o.itemsLabel || (Array.isArray(o.items) ? o.items.map((x) => x.name + " × " + x.qty).join(", ") : ""),
       address: o.address || null,
       phone: o.phone || null
@@ -245,7 +252,7 @@ function siteOrderStats(orders) {
   let turnover = 0;
   let returnedSum = 0;
   for (const o of orders) {
-    const st = o.status || "pending";
+    const st = o.status || "new";
     const pay = Number(o.payable) || 0;
     if (st === "returned") {
       returns += 1;
@@ -596,7 +603,7 @@ const server = http.createServer(async (req, res) => {
         payable,
         address: String(body.address || "").trim().slice(0, 300),
         comment: String(body.comment || "").trim().slice(0, 500),
-        status: "pending",
+        status: "new",
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
@@ -635,7 +642,7 @@ const server = http.createServer(async (req, res) => {
         redeemedPoints: o.redeemedPoints,
         payable: o.payable,
         address: o.address,
-        status: o.status || "pending"
+        status: normalizeOrderStatus(o.status)
       }));
     return send(res, 200, { orders });
   }
@@ -662,15 +669,24 @@ const server = http.createServer(async (req, res) => {
         payable: o.payable,
         total: o.total,
         redeemedPoints: o.redeemedPoints,
-        status: o.status || "pending",
+        status: normalizeOrderStatus(o.status),
         items: o.itemsLabel,
         address: o.address,
         comment: o.comment
       }));
-    return send(res, 200, { orders, site: siteOrderStats(readOrders()) });
+    const all = readOrders().map((o) => ({ ...o, status: normalizeOrderStatus(o.status) }));
+    const counts = {
+      new: all.filter((o) => o.status === "new").length,
+      in_progress: all.filter((o) => o.status === "in_progress").length,
+      delivering: all.filter((o) => o.status === "delivering").length,
+      completed: all.filter((o) => o.status === "completed").length,
+      returned: all.filter((o) => o.status === "returned").length,
+      cancelled: all.filter((o) => o.status === "cancelled").length
+    };
+    return send(res, 200, { orders, counts, site: siteOrderStats(all) });
   }
 
-  // Admin: change order status (returned / completed / cancelled / confirmed)
+  // Admin: change order status
   if (req.method === "POST" && pathname === "/api/admin/orders/status") {
     try {
       const auth = requireAdmin();
@@ -678,7 +694,7 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const orderId = String(body.orderId || "");
       const status = String(body.status || "").trim();
-      const allowed = ["pending", "confirmed", "completed", "returned", "cancelled"];
+      const allowed = ["new", "pending", "in_progress", "delivering", "confirmed", "completed", "returned", "cancelled"];
       if (!orderId || !allowed.includes(status)) {
         return send(res, 400, { error: "Укажите orderId и статус: " + allowed.join(", ") });
       }
