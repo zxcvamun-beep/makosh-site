@@ -333,24 +333,19 @@ const server = http.createServer(async (req, res) => {
         if (email === ADMIN_EMAIL) {
           return send(res, 403, { error: "Этот e-mail зарезервирован." });
         }
-        const phone = normalizePhone(body.phone);
-        if (!phone) {
-          return send(res, 400, { error: "Укажите корректный номер телефона с кодом страны." });
-        }
         if (users.some((u) => u.email === email)) {
           return send(res, 409, { error: "Этот e-mail уже зарегистрирован." });
         }
-        if (users.some((u) => u.phone === phone)) {
-          return send(res, 409, {
-            error: "Этот номер телефона уже зарегистрирован. Используйте другой номер или войдите в существующий аккаунт."
-          });
+        const name = String(body.name || "").trim().slice(0, 100);
+        if (!name) {
+          return send(res, 400, { error: "Укажите имя." });
         }
         const credentials = await hashPassword(password);
         const user = {
           id: crypto.randomUUID(),
-          name: String(body.name || "").trim().slice(0, 100),
+          name,
           email,
-          phone,
+          phone: null,
           salt: credentials.salt,
           passwordHash: credentials.hash,
           points: 0,
