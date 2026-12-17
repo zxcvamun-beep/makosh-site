@@ -234,6 +234,25 @@ footer { margin-top: auto; flex-shrink: 0; }
 
 .orders-section.is-cancel .orders-section-head h2{color:#a33}
 .order-row .btn.sm{margin-top:6px}
+
+.orders-top-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line,#e4e0d6);margin:18px 0 16px;flex-wrap:wrap}
+.orders-top-tabs button{border:0;background:transparent;padding:12px 16px;font-size:14px;font-weight:700;color:#8a8f86;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.orders-top-tabs button.active{color:#252923;border-bottom-color:#e85b35}
+.orders-kanban{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
+.orders-col{background:#f7f5f0;border:1px solid #ebe7de;border-radius:14px;min-height:280px;display:flex;flex-direction:column;overflow:hidden}
+.orders-col-head{padding:12px 14px;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.orders-col.is-new .orders-col-head{background:#f8ead6;color:#8a5a12}
+.orders-col.is-work .orders-col-head{background:#f3efd4;color:#6b5a12}
+.orders-col.is-deliv .orders-col-head{background:#e4efd8;color:#3d6b1f}
+.orders-col.is-done .orders-col-head,.orders-col.is-cancel .orders-col-head{background:#eceae4;color:#5c5c5c}
+.orders-col-body{padding:12px;display:flex;flex-direction:column;gap:10px;flex:1}
+.orders-col .empty-inline{color:#9aa094;font-size:13px;text-align:center;padding:28px 10px;line-height:1.5}
+.orders-col .order-card{margin:0;background:#fff;border:1px solid #ebe7de;border-radius:12px;padding:14px;box-shadow:0 4px 14px #20251b08}
+.orders-col .order-card h3{font:17px Georgia,serif;margin:0}
+.orders-count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 7px;border-radius:999px;background:#fff;border:1px solid #e0dcd2;font-size:12px;font-weight:800;color:#555}
+.orders-board-single{display:grid;gap:12px}
+@media (max-width:900px){.orders-kanban{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
@@ -270,7 +289,12 @@ footer { margin-top: auto; flex-shrink: 0; }
   <div class="wrap page-intro">
     <div class="eyebrow">Панель администратора</div>
     <h1 class="page-title">Заказы</h1>
-    <p class="hint">Все заказы с сайта на одной странице. Статус: новый → в работе → в доставке → выполнен.</p>
+    <p class="hint">Доска обновляется автоматически. Перетаскивать не нужно — меняйте статус кнопками на карточке.</p>
+    <div class="orders-top-tabs" id="ordersTopTabs">
+      <button type="button" class="active" data-board="active" onclick="switchOrdersBoard(this)">Активные</button>
+      <button type="button" data-board="completed" onclick="switchOrdersBoard(this)">Завершённые</button>
+      <button type="button" data-board="cancelled" onclick="switchOrdersBoard(this)">Отменённые</button>
+    </div>
     <div id="adminOrdersList" class="orders-board"><p class="empty">Загрузка заказов…</p></div>
   </div>
 </section>
@@ -327,7 +351,7 @@ function cartTotals(){let total=cart.reduce((a,x)=>a+x.price*x.qty,0),eligible=c
 function renderCart(){ensureCartOwner();let n=cart.reduce((a,x)=>a+x.qty,0);$("cartCount").textContent=n;$("cartLines").innerHTML=cart.length?cart.map(x=>`<div class="cart-line"><span>${x.name} × ${x.qty}${isDrink(x)?" · без бонусов":""}</span><b>${rub(x.price*x.qty)}</b><button onclick="removeLine('${x.name}')">×</button></div>`).join(""):"<div class='empty'>Корзина пуста. Добавьте блюда из меню.</div>";let t=cartTotals(),input=$("redeemPoints");if(input){input.disabled=!user()||t.max===0;input.max=t.max;if(Number(input.value)>t.max)input.value=t.max;let actual=cartTotals();$("cartTotal").textContent=rub(actual.total);$("pointsDiscount").textContent=rub(actual.redeemed);$("payableTotal").textContent=rub(actual.payable);$("loyaltyInfo").textContent=user()?`На вашем демо-счёте: ${actual.balance} баллов. Максимум к списанию сейчас: ${actual.max} баллов.`:"Войдите в профиль, чтобы использовать баллы."}}
 function removeLine(name){cart=cart.filter(x=>x.name!==name);saveCart()}
 $("redeemPoints").addEventListener("input",()=>{let t=cartTotals();if(Number($("redeemPoints").value)>t.max)$("redeemPoints").value=t.max;renderCart()});
-function route(){let raw=location.hash.slice(1)||"home";let id=raw.split("/")[0];const adminUserMatch=raw.match(/^adminUser\/(.+)$/);if(adminUserMatch)id="adminUser";if(!["home","reviews","booking","delivery","cart","profile","news","adminUser","adminOrders"].includes(id))id="home";const u=user();if((id==="adminUser"||id==="adminOrders")&&(!u||u.role!=="admin")){location.hash="profile";return}document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===id));$("nav").classList.remove("open");$("hamb").setAttribute("aria-expanded","false");if(id==="profile")renderProfile();if(id==="delivery"){renderMenu()}if(id==="news"){renderNews()}if(id==="cart"){renderCart()}if(id==="adminUser"&&adminUserMatch){renderAdminUserPage(decodeURIComponent(adminUserMatch[1]))}if(id==="adminOrders"){loadAdminOrdersPage()}window.scrollTo(0,0);checkNewNews()}
+function route(){let raw=location.hash.slice(1)||"home";let id=raw.split("/")[0];const adminUserMatch=raw.match(/^adminUser\/(.+)$/);if(adminUserMatch)id="adminUser";if(!["home","reviews","booking","delivery","cart","profile","news","adminUser","adminOrders"].includes(id))id="home";const u=user();if((id==="adminUser"||id==="adminOrders")&&(!u||u.role!=="admin")){location.hash="profile";return}document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===id));$("nav").classList.remove("open");$("hamb").setAttribute("aria-expanded","false");if(id==="profile")renderProfile();if(id==="delivery"){renderMenu()}if(id==="news"){renderNews()}if(id==="cart"){renderCart()}if(id==="adminUser"&&adminUserMatch){renderAdminUserPage(decodeURIComponent(adminUserMatch[1]))}if(id==="adminOrders"){loadAdminOrdersPage()}else{stopOrdersPolling()}window.scrollTo(0,0);checkNewNews()}
 function openAuth(isRegister=true){register=isRegister;if(isRegister&&!$("authPhone").value.trim())$("authPhone").value="+7";$("authModal").classList.add("open");$("regTab").classList.toggle("active",register);$("loginTab").classList.toggle("active",!register);$("nameWrap").style.display=register?"grid":"none";$("authName").required=register;$("authTitle").textContent=register?"Создать аккаунт":"С возвращением";$("authHint").textContent=register?"Создайте аккаунт, чтобы сохранять историю заказов.":"Войдите, чтобы увидеть бонусы и заказы.";$("authSubmit").textContent=register?"Зарегистрироваться":"Войти"}
 function renderProfile(){let u=user(),orders=JSON.parse(localStorage.getItem("makoshOrders")||"[]");if(!u){$("profileContent").innerHTML=`<div class="profile-panel"><h2 style="font:30px Georgia,serif">Войдите в личный кабинет</h2><p class="hint">Регистрация на сайте не начисляет баллы. Условия и официальный бонусный баланс программы лояльности смотрите в UDS.</p><button class="btn" onclick="openAuth(true)">Создать аккаунт</button> <button class="btn dark" onclick="openAuth(false)">Войти</button> <a class="btn outline" href="https://imakosh.uds.app/" target="_blank" rel="noopener">Бонусы UDS</a></div>`;return}
 const adminBadge=u.role==="admin"?'<span class="badge-admin">ADMIN</span>':"";
@@ -360,13 +384,17 @@ async function checkNewNews(){try{const data=await api("/api/news");const items=
 
 
 
-async function loadAdminOrdersPage(){const box=$("adminOrdersList");if(!box)return;const me=user();if(!me||me.role!=="admin"){box.innerHTML="<p class='empty'>Только для администратора</p>";return}box.innerHTML="<p class='empty'>Загрузка…</p>";try{const data=await api("/api/admin/orders");const orders=data.orders||[];const groups=[
-{key:"new",cls:"is-new",title:"Новые",test:o=>o.status==="new"||o.status==="pending"},
-{key:"in_progress",cls:"is-work",title:"В работе",test:o=>o.status==="in_progress"||o.status==="confirmed"},
-{key:"delivering",cls:"is-deliv",title:"В доставке",test:o=>o.status==="delivering"},
-{key:"completed",cls:"is-done",title:"Выполненные",test:o=>o.status==="completed"||o.status==="returned"},
-{key:"cancelled",cls:"is-cancel",title:"Отменённые",test:o=>o.status==="cancelled"}
-];box.innerHTML=groups.map(g=>{const list=orders.filter(g.test);const body=list.length?list.map(o=>renderOrderCard(o)).join(""):`<p class="empty-inline">Пока нет заказов</p>`;return `<section class="orders-section ${g.cls}${list.length?"":" empty-sec"}"><div class="orders-section-head"><h2>${g.title}</h2><span class="count-pill">${list.length}</span></div>${body}</section>`}).join("")}catch(e){box.innerHTML="<p class='empty'>"+escapeHtml(e.message)+"</p>"}}
+
+let ordersBoardView="active";
+let ordersPollTimer=null;
+function switchOrdersBoard(btn){document.querySelectorAll("#ordersTopTabs button").forEach(b=>b.classList.toggle("active",b===btn));ordersBoardView=btn.getAttribute("data-board")||"active";loadAdminOrdersPage(true)}
+function stopOrdersPolling(){if(ordersPollTimer){clearInterval(ordersPollTimer);ordersPollTimer=null}}
+function startOrdersPolling(){stopOrdersPolling();ordersPollTimer=setInterval(()=>{if(location.hash==="#adminOrders")loadAdminOrdersPage(true);else stopOrdersPolling()},5000)}
+async function loadAdminOrdersPage(silent){const box=$("adminOrdersList");if(!box)return;const me=user();if(!me||me.role!=="admin"){box.innerHTML="<p class='empty'>Только для администратора</p>";stopOrdersPolling();return}if(!silent)box.innerHTML="<p class='empty'>Загрузка…</p>";try{const data=await api("/api/admin/orders");const orders=data.orders||[];if(ordersBoardView==="active"){const cols=[
+{cls:"is-new",title:"Новые",empty:"Здесь будут новые заказы клиентов",test:o=>o.status==="new"||o.status==="pending"},
+{cls:"is-work",title:"В работе",empty:"Здесь будут заказы, принятые в работу",test:o=>o.status==="in_progress"||o.status==="confirmed"},
+{cls:"is-deliv",title:"В доставке",empty:"Здесь будут заказы, отправленные клиенту",test:o=>o.status==="delivering"}
+];box.innerHTML=`<div class="orders-kanban">${cols.map(c=>{const list=orders.filter(c.test);return `<div class="orders-col ${c.cls}"><div class="orders-col-head"><span>${c.title}</span><span class="orders-count">${list.length}</span></div><div class="orders-col-body">${list.length?list.map(o=>renderOrderCard(o)).join(""):`<p class="empty-inline">${c.empty}</p>`}</div></div>`}).join("")}</div>`}else if(ordersBoardView==="completed"){const list=orders.filter(o=>o.status==="completed"||o.status==="returned");box.innerHTML=`<div class="orders-board-single"><div class="orders-col is-done"><div class="orders-col-head"><span>Завершённые</span><span class="orders-count">${list.length}</span></div><div class="orders-col-body">${list.length?list.map(o=>renderOrderCard(o)).join(""):`<p class="empty-inline">Завершённых заказов пока нет</p>`}</div></div></div>`}else{const list=orders.filter(o=>o.status==="cancelled");box.innerHTML=`<div class="orders-board-single"><div class="orders-col is-cancel"><div class="orders-col-head"><span>Отменённые</span><span class="orders-count">${list.length}</span></div><div class="orders-col-body">${list.length?list.map(o=>renderOrderCard(o)).join(""):`<p class="empty-inline">Отменённых заказов пока нет</p>`}</div></div></div>`}startOrdersPolling()}catch(e){if(!silent)box.innerHTML="<p class='empty'>"+escapeHtml(e.message)+"</p>"}}
 function renderOrderCard(o){return `<div class="order-card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3>Заказ ${escapeHtml(String(o.id).slice(0,8))}</h3><span class="order-status-pill ${escapeHtml(o.status)}">${statusLabel(o.status)}</span></div><p class="hint" style="margin:8px 0">${formatDate(o.createdAt)}</p><p><b>${escapeHtml(o.userName||"Гость")}</b> · ${o.phone?escapeHtml(o.phone):"нет телефона"}${o.userEmail?" · "+escapeHtml(o.userEmail):""}</p><p class="meta" style="margin:8px 0;color:#d1c1ad">${escapeHtml(o.items||"")}</p><p class="meta">Адрес: ${escapeHtml(o.address||"—")}${o.comment?" · "+escapeHtml(o.comment):""}</p><p style="margin-top:8px"><b>${rub(o.payable||0)}</b>${o.redeemedPoints?` <span class="meta">(списано ${o.redeemedPoints} баллов)</span>`:""}</p><div class="order-actions">${orderActionButtons(o)}</div></div>`}
 function orderActionButtons(o){const id=JSON.stringify(String(o.id));const st=o.status;const btns=[];if(st==="new"||st==="pending"){btns.push(`<button class="btn sm" type="button" onclick='setOrderStatus(${id},"in_progress").then(()=>loadAdminOrdersPage())'>В работу</button>`);btns.push(`<button class="btn sm dark" type="button" onclick='setOrderStatus(${id},"cancelled").then(()=>loadAdminOrdersPage())'>Отменить</button>`)}else if(st==="in_progress"||st==="confirmed"){btns.push(`<button class="btn sm" type="button" onclick='setOrderStatus(${id},"delivering").then(()=>loadAdminOrdersPage())'>В доставку</button>`);btns.push(`<button class="btn sm dark" type="button" onclick='setOrderStatus(${id},"cancelled").then(()=>loadAdminOrdersPage())'>Отменить</button>`)}else if(st==="delivering"){btns.push(`<button class="btn sm" type="button" onclick='setOrderStatus(${id},"completed").then(()=>loadAdminOrdersPage())'>Выполнен</button>`);btns.push(`<button class="btn sm danger" type="button" onclick='setOrderStatus(${id},"returned").then(()=>loadAdminOrdersPage())'>Возврат</button>`)}else if(st==="completed"){btns.push(`<button class="btn sm danger" type="button" onclick='setOrderStatus(${id},"returned").then(()=>loadAdminOrdersPage())'>Возврат</button>`)}return btns.join(" ")}
 
