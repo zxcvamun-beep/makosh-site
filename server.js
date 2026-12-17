@@ -136,7 +136,7 @@ function readBody(req) {
     let body = "";
     req.on("data", (chunk) => {
       body += chunk;
-      if (body.length > 65536) {
+      if (body.length > 7 * 1024 * 1024) {
         reject(new Error("too_large"));
         req.destroy();
       }
@@ -604,7 +604,8 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const title = String(body.title || "").trim().slice(0, 160);
       const bodyText = String(body.body || "").trim().slice(0, 4000);
-      const image = String(body.image || "").trim().slice(0, 300);
+      const imageRaw = String(body.image || "").trim();
+      const image = imageRaw.startsWith("data:image/") && imageRaw.length < 5_700_000 ? imageRaw : null;
       if (!title || !bodyText) {
         return send(res, 400, { error: "Укажите заголовок и текст новости." });
       }
