@@ -8,8 +8,25 @@ const db = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.D
 let dbReady = false;
 let persistentMenu = null;
 let persistentNews = null;
+let persistentUsers = null;
+let persistentSessions = null;
 async function initMessagingDb() {
   if (!db) return;
+  await db.query(`CREATE TABLE IF NOT EXISTS makosh_auth_store (store_key TEXT PRIMARY KEY, store_value JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+  const usersStored = await db.query("SELECT store_value FROM makosh_auth_store WHERE store_key='users'");
+  if (usersStored.rows.length) persistentUsers = Array.isArray(usersStored.rows[0].store_value) ? usersStored.rows[0].store_value : [];
+  else {
+    persistentUsers = readJson(usersFile, []);
+    if (!Array.isArray(persistentUsers)) persistentUsers = [];
+    await db.query("INSERT INTO makosh_auth_store(store_key,store_value) VALUES('users',$1::jsonb) ON CONFLICT(store_key) DO NOTHING", [JSON.stringify(persistentUsers)]);
+  }
+  const sessionsStored = await db.query("SELECT store_value FROM makosh_auth_store WHERE store_key='sessions'");
+  if (sessionsStored.rows.length) persistentSessions = sessionsStored.rows[0].store_value || {};
+  else {
+    persistentSessions = readJson(sessionsFile, {});
+    if (!persistentSessions || typeof persistentSessions !== 'object') persistentSessions = {};
+    await db.query("INSERT INTO makosh_auth_store(store_key,store_value) VALUES('sessions',$1::jsonb) ON CONFLICT(store_key) DO NOTHING", [JSON.stringify(persistentSessions)]);
+  }
   await db.query(`CREATE TABLE IF NOT EXISTS makosh_notifications (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, news_id TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), read_at TIMESTAMPTZ)`);
   await db.query(`CREATE INDEX IF NOT EXISTS makosh_notifications_user_idx ON makosh_notifications(user_id, created_at DESC)`);
   await db.query(`CREATE TABLE IF NOT EXISTS makosh_messages (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_role TEXT NOT NULL, body TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), read_at TIMESTAMPTZ)`);
@@ -89,11 +106,14 @@ function writeJson(file, data) {
 }
 
 function readUsers() {
+  if (Array.isArray(persistentUsers)) return persistentUsers;
   const data = readJson(usersFile, []);
   return Array.isArray(data) ? data : [];
 }
 function writeUsers(users) {
+  persistentUsers = users;
   writeJson(usersFile, users);
+  if (db && dbReady) db.query("INSERT INTO makosh_auth_store(store_key,store_value,updated_at) VALUES('users',$1::jsonb,NOW()) ON CONFLICT(store_key) DO UPDATE SET store_value=EXCLUDED.store_value,updated_at=NOW()", [JSON.stringify(users)]).catch(err => console.error("Не удалось сохранить пользователей в PostgreSQL:", err.message));
 }
 
 function readMenu() {
@@ -135,11 +155,14 @@ function writeOrders(orders) {
 }
 
 function readSessions() {
+  if (persistentSessions && typeof persistentSessions === "object") return persistentSessions;
   const data = readJson(sessionsFile, {});
   return data && typeof data === "object" ? data : {};
 }
 function writeSessions(sessions) {
+  persistentSessions = sessions;
   writeJson(sessionsFile, sessions);
+  if (db && dbReady) db.query("INSERT INTO makosh_auth_store(store_key,store_value,updated_at) VALUES('sessions',$1::jsonb,NOW()) ON CONFLICT(store_key) DO UPDATE SET store_value=EXCLUDED.store_value,updated_at=NOW()", [JSON.stringify(sessions)]).catch(err => console.error("Не удалось сохранить сессии в PostgreSQL:", err.message));
 }
 
 function normalizePhone(value) {
@@ -897,8 +920,9 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
-ensureAdmin()
-  .then(async () => { await initMessagingDb();
+initMessagingDb()
+  .then(() => ensureAdmin())
+  .then(async () => {
     const port = Number(process.env.PORT) || 3000;
     server.listen(port, "0.0.0.0", () =>
       console.log(`«Макошь» запущен на порту ${port}; данные: ${dataDir}; админ: ${ADMIN_EMAIL}`)
