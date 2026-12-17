@@ -461,6 +461,26 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { user: publicUser(sess.user) });
   }
 
+  // Change own display name
+  if (req.method === "POST" && pathname === "/api/profile/name") {
+    try {
+      const sess = getSessionUser(req);
+      if (!sess) return send(res, 401, { error: "Требуется вход." });
+      const body = await readBody(req);
+      const name = String(body.name || "").trim().slice(0, 100);
+      if (!name || name.length < 2) return send(res, 400, { error: "Имя должно быть не короче 2 символов." });
+      const users = readUsers();
+      const u = users.find((x) => x.id === sess.user.id);
+      if (!u) return send(res, 404, { error: "Пользователь не найден." });
+      u.name = name;
+      writeUsers(users);
+      return send(res, 200, { user: publicUser(u) });
+    } catch (e) {
+      console.error(e);
+      return send(res, 500, { error: "Не удалось сменить имя." });
+    }
+  }
+
   // Broadcast notifications for the current customer.
   if (req.method === "GET" && pathname === "/api/notifications") {
     const sess = getSessionUser(req);
@@ -521,6 +541,40 @@ const server = http.createServer(async (req, res) => {
     const id = crypto.randomUUID();
     await db.query("INSERT INTO makosh_messages(id,user_id,sender_id,sender_role,body) VALUES($1,$2,$3,$4,$5)", [id,userId,sess.user.id,sess.user.role === "admin" ? "admin" : "user",message]);
     return send(res, 201, { item: { id, userId, senderId: sess.user.id, senderRole: sess.user.role, body: message, createdAt: new Date().toISOString() } });
+  }
+
+  // Admin deletes a support chat (entire thread with a customer)
+  if (req.method === "DELETE" && pathname === "/api/admin/conversations") {
+    const sess = getSessionUser(req);
+    if (!sess) return send(res, 401, { error: "Требуется вход." });
+    if (sess.user.role !== "admin") return send(res, 403, { error: "Недостаточно прав." });
+    if (!requireMessagingDb(res)) return;
+    const url = new URL(req.url, "http://localhost");
+    let userId = String(url.searchParams.get("userId") || "");
+    if (!userId) {
+      try {
+        const body = await readBody(req);
+        userId = String(body.userId || "");
+      } catch (_) {}
+    }
+    if (!userId) return send(res, 400, { error: "Укажите пользователя." });
+    const target = readUsers().find(u => u.id === userId);
+    if (!target || target.role === "admin") return send(res, 404, { error: "Покупатель не найден." });
+    const result = await db.query("DELETE FROM makosh_messages WHERE user_id=$1", [userId]);
+    return send(res, 200, { ok: true, deleted: result.rowCount || 0, userId });
+  }
+
+  // Admin deletes a single support message
+  if (req.method === "DELETE" && pathname.startsWith("/api/admin/messages/")) {
+    const sess = getSessionUser(req);
+    if (!sess) return send(res, 401, { error: "Требуется вход." });
+    if (sess.user.role !== "admin") return send(res, 403, { error: "Недостаточно прав." });
+    if (!requireMessagingDb(res)) return;
+    const messageId = pathname.slice("/api/admin/messages/".length);
+    if (!messageId) return send(res, 400, { error: "Не указано сообщение." });
+    const result = await db.query("DELETE FROM makosh_messages WHERE id=$1 RETURNING user_id AS \"userId\"", [messageId]);
+    if (!result.rowCount) return send(res, 404, { error: "Сообщение не найдено." });
+    return send(res, 200, { ok: true, userId: result.rows[0].userId });
   }
 
   // ---- Admin only ----
@@ -592,7 +646,30 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // Create / update menu item
+  
+  // Admin quickly renames a user
+  if (req.method === "POST" && pathname === "/api/admin/users/name") {
+    try {
+      const auth = requireAdmin();
+      if (auth.error) return send(res, auth.error, { error: auth.msg });
+      const body = await readBody(req);
+      const userId = String(body.userId || "");
+      const name = String(body.name || "").trim().slice(0, 100);
+      if (!userId) return send(res, 400, { error: "Не указан пользователь." });
+      if (!name || name.length < 2) return send(res, 400, { error: "Имя должно быть не короче 2 символов." });
+      const users = readUsers();
+      const target = users.find((u) => u.id === userId);
+      if (!target) return send(res, 404, { error: "Пользователь не найден." });
+      target.name = name;
+      writeUsers(users);
+      return send(res, 200, { user: { id: target.id, name: target.name } });
+    } catch (e) {
+      console.error(e);
+      return send(res, 500, { error: "Не удалось сменить имя." });
+    }
+  }
+
+// Create / update menu item
   if (req.method === "POST" && pathname === "/api/admin/menu") {
     try {
       const auth = requireAdmin();
