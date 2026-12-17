@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Макошь — кафе в Зернограде</title>
+<meta name="description" content="Кафе «Макошь» в Зернограде: пицца, стрит-фуд, WOK, закуски и доставка. Карла Маркса, 21. Ежедневно 10:00–22:00.">
+<meta name="theme-color" content="#21170f">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+:root{--bg:#17110c;--panel:#211811;--panel2:#2b2017;--cream:#f4ead9;--muted:#b9a58e;--gold:#d8aa70;--gold2:#f0c58d;--line:#4b3828;--rust:#9e4f32;--white:#fffaf1}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--cream);font:15px/1.6 Arial,sans-serif}a{color:inherit;text-decoration:none}button,input,select,textarea{font:inherit}button{cursor:pointer}.wrap{width:min(1180px,calc(100% - 44px));margin:auto}
+header{height:82px;position:sticky;top:0;z-index:30;background:#17110cf2;backdrop-filter:blur(14px);border-bottom:1px solid #ffffff12}.head{height:100%;display:flex;align-items:center;justify-content:space-between;gap:22px}.logo{display:flex;align-items:center;gap:12px;font:30px Georgia,serif;letter-spacing:-1px;white-space:nowrap}.logo-mark{width:42px;height:42px;border:1px solid var(--gold);border-radius:50%;display:grid;place-items:center;color:var(--gold);font:23px Georgia,serif}.logo small{display:block;font:9px Arial,sans-serif;letter-spacing:.24em;color:var(--muted);margin-top:-3px}.head-actions{display:flex;align-items:center;gap:10px}.desktop-nav{display:flex;align-items:center;gap:24px;margin-left:auto;margin-right:18px}.desktop-nav a{font-size:12px;font-weight:800;color:#e5d3bc;white-space:nowrap;transition:.2s}.desktop-nav a:hover,.desktop-nav a.active{color:var(--gold2)}.head-link,.head-pill{border:1px solid var(--line);border-radius:30px;padding:10px 15px;background:transparent;color:var(--cream);font-size:11px;font-weight:bold}.head-pill{background:var(--gold);border-color:var(--gold);color:#20150d}.hamb{width:44px;height:42px;border:1px solid var(--line);border-radius:50%;background:transparent;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px}.hamb span{height:2px;width:19px;background:var(--gold);border-radius:2px}.nav-pop{display:none;position:absolute;right:max(22px,calc((100vw - 1180px)/2));top:70px;width:255px;padding:10px;background:#241a12;border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 50px #0009}.nav-pop.open{display:grid}.nav-pop a{padding:13px 15px;border-radius:8px;font-size:13px}.nav-pop a:hover{background:#3a291d;color:var(--gold2)}
+.order-choices{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}.order-choices .btn{margin:0}.page{display:none}.page.active{display:block}.hero{background:radial-gradient(ellipse at 75% 35%,#5a351d 0,transparent 42%),linear-gradient(100deg,#1c130c 0%,#21170f 50%,#17110c 100%);overflow:hidden}.hero-grid{min-height:570px;display:grid;grid-template-columns:.9fr 1.1fr;gap:42px;align-items:center}.hero-copy{padding:65px 0}.eyebrow{color:var(--gold);font-size:10px;letter-spacing:.25em;text-transform:uppercase;font-weight:bold}.hero h1{font:clamp(60px,8vw,100px)/.9 Georgia,serif;letter-spacing:-.055em;margin:19px 0 22px}.hero h1 em{font-style:normal;color:var(--gold2)}.hero p{color:#d1c1ad;max-width:455px;line-height:1.85}.hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}.btn{border:1px solid var(--gold);border-radius:30px;padding:13px 21px;background:var(--gold);color:#24180f;font-size:12px;font-weight:bold;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:.2s}.btn:hover{background:var(--gold2);transform:translateY(-1px)}.btn.outline{background:transparent;color:var(--gold2)}.btn.dark{background:var(--panel2);border-color:var(--line);color:var(--cream)}.hero-visual{height:430px;position:relative}.hero-visual:before{content:"";position:absolute;inset:22px -60px 0 35px;border:1px solid #d8aa7055;border-radius:50%}.hero-visual img{position:absolute;inset:15px 0 0 20px;width:100%;height:390px;object-fit:cover;border-radius:48% 48% 8px 8px;box-shadow:0 28px 75px #0009}.hero-stamp{position:absolute;bottom:0;left:-18px;width:112px;height:112px;border-radius:50%;display:grid;place-items:center;text-align:center;padding:13px;background:var(--gold);color:#21150c;font:16px/1.1 Georgia,serif;transform:rotate(-9deg);border:5px solid #24180f}
+.benefitbar{background:#21170f;border-top:1px solid #4b3828;border-bottom:1px solid #4b3828;padding:18px 0}.benefits{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;color:#dfc9ad;font-size:11px;letter-spacing:.04em}.benefits span:before{content:"✦";color:var(--gold);margin-right:9px}.section{padding:76px 0}.section-top{display:flex;justify-content:space-between;align-items:end;gap:25px;margin-bottom:29px}.section h2,.page-title{font:clamp(36px,4vw,52px)/1.04 Georgia,serif;letter-spacing:-.035em;margin:9px 0 0}.section-sub{color:var(--muted);font-size:13px;max-width:430px}.food-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:17px}.food{background:var(--panel);border:1px solid var(--line);border-radius:13px;overflow:hidden;transition:.2s}.food:hover{transform:translateY(-4px);border-color:#9c744b;box-shadow:0 14px 35px #0004}.food img{width:100%;height:240px;object-fit:contain;display:block;background:#fff;padding:0;box-sizing:border-box}.food-media{height:240px;background:#fff;overflow:hidden}.food-foot{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px}.food-foot .price{align-self:center}.food-foot .plus{width:44px;height:44px;display:grid;place-items:center;font-size:27px;line-height:1}.food-body{padding:17px}.food-meta{display:flex;justify-content:space-between;gap:10px;align-items:start}.food h3{font:22px Georgia,serif;margin:0}.tag{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);font-weight:bold;white-space:nowrap}.food p{color:var(--muted);font-size:12px;min-height:36px;margin:9px 0 16px}.food-foot{display:flex;justify-content:space-between;align-items:center}.price{font:25px Georgia,serif;color:var(--gold2)}.plus{width:38px;height:38px;border:1px solid #8a6746;border-radius:50%;background:#3a281a;color:var(--gold2);font-size:24px}.plus:hover{background:var(--gold);color:#21150c}
+.promo{background:linear-gradient(120deg,#302116,#21170f);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.promo-grid{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}.promo img{width:100%;height:340px;object-fit:cover;border-radius:12px;border:1px solid var(--line)}.promo-copy{padding:30px 0}.promo h2{font:clamp(35px,4vw,52px)/1.04 Georgia,serif;margin:12px 0}.promo p{color:#c6b39d;max-width:450px}.promo .btn{margin-top:13px}.feature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.feature{padding:22px;background:var(--panel);border:1px solid var(--line);border-radius:12px}.feature strong{display:block;color:var(--gold2);font:21px Georgia,serif;margin:7px 0}.feature p{font-size:12px;color:var(--muted);margin:0}.feature-icon{font-size:22px;color:var(--gold)}
+.page-intro{padding:55px 0 25px}.page-intro p{color:var(--muted)}.filters{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 25px}.filter{border:1px solid var(--line);border-radius:30px;padding:9px 17px;background:transparent;color:#d1bea5;font-size:11px;font-weight:bold}.filter.active{background:var(--gold);border-color:var(--gold);color:#20150d}.review-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.review{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:25px}.stars{color:var(--gold);letter-spacing:3px}.review blockquote{margin:17px 0 18px;font:19px/1.45 Georgia,serif}.review small{color:var(--muted)}.notice{font-size:11px;color:#a8957e;margin-top:20px;line-height:1.6}
+.form-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:27px;max-width:780px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:15px}.field{display:grid;gap:6px;margin-bottom:13px}.field.full{grid-column:1/-1}.field label{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#c3ad92;font-weight:bold}.field input,.field select,.field textarea{width:100%;border:1px solid #57412d;background:#17110c;padding:12px 13px;border-radius:6px;outline:none;color:var(--cream)}.field input:focus,.field textarea:focus,.field select:focus{border-color:var(--gold)}.field textarea{min-height:85px;resize:vertical}.hint{font-size:11px;color:var(--muted);margin:10px 0}.delivery-layout{display:grid;grid-template-columns:1.2fr .8fr;gap:25px;align-items:start}.cart-panel,.profile-panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:23px}.cart-line{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:13px}.cart-line button{border:0;background:transparent;color:var(--gold);font-weight:bold}.cart-total{display:flex;justify-content:space-between;padding:18px 0;font:22px Georgia,serif}.loyalty-box{margin:18px 0;padding:16px;border:1px solid #80613f;border-radius:9px;background:#21170f}.loyalty-box> b{font:20px Georgia,serif;color:var(--gold2)}.loyalty-box .field input{width:100%;border:1px solid #57412d;background:#17110c;padding:12px;border-radius:6px;color:var(--cream)}.profile-panel{margin-bottom:17px}.balance{font:50px Georgia,serif;color:var(--gold2);margin:10px 0}.order-row{padding:13px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:15px;font-size:12px}.empty{padding:25px 0;color:var(--muted);font-size:13px}
+footer{background:#100c08;border-top:1px solid var(--line);color:#d5c4ad;padding:38px 0}.footer-row{display:flex;justify-content:space-between;gap:22px;flex-wrap:wrap;align-items:center}.footer-note{font-size:11px;color:#a8957e;line-height:1.8}.footer-links{display:flex;gap:16px;flex-wrap:wrap;font-size:11px}.footer-links a:hover{color:var(--gold)}.modal-bg{display:none;position:fixed;inset:0;background:#080604e8;z-index:60;padding:18px;overflow:auto;align-items:center;justify-content:center}.modal-bg.open{display:flex}.modal{position:relative;width:min(460px,100%);background:#241a12;border:1px solid var(--line);padding:28px;border-radius:13px}.modal h2{font:32px Georgia,serif;margin:0 0 5px}.close{position:absolute;right:15px;top:12px;border:0;background:transparent;font-size:25px;color:var(--muted)}.tabs{display:flex;gap:8px;margin:18px 0}.tab{flex:1;padding:10px;border:1px solid var(--line);background:#17110c;color:var(--cream);border-radius:5px}.tab.active{background:var(--gold);color:#21150c}.modal .btn{width:100%}.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:90;background:var(--gold);color:#20150c;border-radius:30px;padding:12px 19px;font-size:12px;display:none;box-shadow:0 6px 25px #0007}.toast.show{display:block}
+@media(max-width:800px){.hero-grid{grid-template-columns:1fr;gap:5px;padding-bottom:35px}.hero-copy{padding:48px 0 0}.hero-visual{height:350px;width:min(500px,90%);margin:auto}.hero-visual img{height:315px}.hero-visual:before{inset:10px -25px 0 30px}.hero-stamp{width:90px;height:90px;font-size:13px}.food-grid,.review-grid{grid-template-columns:repeat(2,1fr)}.promo-grid,.delivery-layout{grid-template-columns:1fr;gap:25px}.promo img{height:260px}.section{padding:58px 0}}
+@media(max-width:520px){.wrap{width:calc(100% - 30px)}header{height:70px}.logo{font-size:25px}.head-link{display:none}.head-pill{padding:9px 11px}.hero h1{font-size:61px}.hero-grid{min-height:0}.hero-visual{height:295px}.hero-visual img{height:265px}.benefits{display:grid;grid-template-columns:1fr 1fr}.section-top{display:block}.section-top .btn{margin-top:15px}.food-grid,.review-grid,.feature-grid{grid-template-columns:1fr}.food img{height:230px}.fields{grid-template-columns:1fr}.field.full{grid-column:auto}.form-card{padding:18px}.promo-grid{gap:10px}.promo img{height:220px}.footer-row{align-items:flex-start}}
+
+/* Updated typography: a cleaner, slightly heavier Manrope throughout the site. */
+body, button, input, select, textarea { font-family: 'Manrope', Arial, sans-serif; font-weight: 600; }
+.logo, .logo-mark, .hero h1, .hero-stamp, .section h2, .page-title, .food h3, .price,
+.promo h2, .feature strong, .review blockquote, .cart-total, .loyalty-box > b,
+.balance, .modal h2 {
+  font-family: 'Manrope', Arial, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+.hero h1 { letter-spacing: -0.055em; }
+.logo { font-weight: 800; }
+.logo small { font-family: 'Manrope', Arial, sans-serif; font-weight: 700; }
+.nav-pop a, .head-link, .head-pill, .btn, .filter, .field label, .tag, .eyebrow,
+.footer-links, .benefits, .cart-line, .order-row { font-weight: 700; }
+.section-sub, .food p, .promo p, .feature p, .hero p, .page-intro p { font-weight: 600; }
+@media(min-width:1001px){.hamb,.nav-pop{display:none!important}.head{justify-content:space-between}.desktop-nav{display:flex}}
+@media(max-width:1000px){.desktop-nav{display:none}.hamb{display:flex}.head{justify-content:space-between}}
+.map-section{padding:76px 0;background:#1b130d;border-top:1px solid var(--line)}.map-grid{display:grid;grid-template-columns:1fr 1fr;gap:42px;align-items:center}.map-section h2{font:clamp(36px,4vw,52px)/1.04 Georgia,serif;margin:10px 0 15px}.map-section p{color:#c6b39d;max-width:480px}.map-address{color:#d8c5ac;line-height:1.9;margin:20px 0 25px;font-size:13px}.map-address strong{font-size:17px;color:var(--cream)}.map-address a{color:var(--gold2)}.map-preview{display:block;width:100%;height:360px;border:1px solid #6b5036;border-radius:16px;overflow:hidden;background:#241a12;box-shadow:0 12px 32px #0005}.map-preview #makoshMap{display:block;width:100%;height:100%;min-height:360px}.maplibregl-map{font-family:Manrope,Arial,sans-serif;background:#e8dfd2}.maplibregl-popup-content{background:#241a12;color:#f4ead9;border-radius:10px;padding:12px 16px;font-weight:700;box-shadow:0 8px 24px #0005}.maplibregl-popup-tip{border-top-color:#241a12!important;border-bottom-color:#241a12!important}.maplibregl-ctrl-group{border-radius:8px!important;overflow:hidden}.maplibregl-ctrl-attrib{font-size:9px!important}
+@media(max-width:760px){.map-grid{grid-template-columns:1fr}.map-preview{min-height:220px}}
+/* Larger loyalty banner */
+.promo-grid{padding-top:28px;padding-bottom:28px;gap:58px}
+.promo img{height:390px}
+.promo-copy{padding:38px 0}
+.promo h2{font-size:clamp(40px,4.6vw,60px);margin:16px 0}
+.promo p{font-size:15px;line-height:1.85;max-width:510px}
+.promo .btn{padding:15px 25px;font-size:13px;margin-top:18px}
+@media(max-width:800px){.promo-grid{gap:20px}.promo img{height:290px}.promo-copy{padding:18px 0}}
+@media(max-width:520px){.promo img{height:245px}.promo h2{font-size:39px}.promo p{font-size:14px}}
+
+/* UDS product photo refinement */
+.food .food-media{height:240px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.food .food-media img{width:100%;height:100%;object-fit:contain;background:#fff;padding:0}
+.food .food-body .food-foot{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px}
+.food .food-body .food-foot .price{align-self:center}
+.food .food-body .food-foot .plus{width:44px;height:44px;display:grid;place-items:center;font-size:27px;line-height:1}
+
+/* --- Макошь: обновлённая светлая ресторанная тема --- */
+:root{--bg:#f7f5ef;--panel:#fff;--panel2:#f0ede4;--cream:#252923;--muted:#777d72;--gold:#e85b35;--gold2:#d94b2b;--line:#e6e2d8;--rust:#b94a2e;--white:#fff}
+body{background:var(--bg);color:var(--cream);font-family:Manrope,Arial,sans-serif}
+header{height:78px;background:#ffffffed;border-bottom:1px solid var(--line);box-shadow:0 3px 18px #2529230a}
+.logo{font-family:Manrope,Arial,sans-serif;font-size:25px;font-weight:800;letter-spacing:-1.3px;color:#252923}
+.logo-mark{background:#e85b35;color:#fff;border:0;border-radius:13px;font-family:Georgia,serif;font-weight:bold}
+.logo small{color:#8b8d83;font-weight:800;letter-spacing:.17em}
+.desktop-nav a{color:#454b43;font-size:12px}
+.desktop-nav a:hover,.desktop-nav a.active{color:var(--gold)}
+.head-link,.head-pill{border-color:#e4e0d6;color:#343a32;background:#fff}
+.head-pill{background:#e85b35;color:#fff;border-color:#e85b35}
+.hamb{border-color:#e4e0d6}.hamb span{background:#e85b35}
+.nav-pop{background:#fff;border-color:var(--line);box-shadow:0 18px 50px #20251b1c}
+.nav-pop a:hover{background:#f7f3eb;color:#d94b2b}
+.hero{background:linear-gradient(110deg,#fff8ee 0%,#fff 57%,#f8e9dc 100%);color:#252923}
+.hero-grid{min-height:545px;grid-template-columns:1fr 1.05fr;gap:55px}
+.hero-copy{padding:68px 0}
+.eyebrow{color:#df5935;letter-spacing:.16em}
+.hero h1{font-family:Manrope,Arial,sans-serif;font-size:clamp(58px,7vw,88px);font-weight:800;letter-spacing:-.075em;line-height:.98;color:#222820}
+.hero h1 em{color:#e85b35}
+.hero p{color:#646b60;font-size:15px;line-height:1.85}
+.btn{background:#e85b35;border-color:#e85b35;color:#fff;border-radius:9px;padding:14px 21px;box-shadow:0 6px 16px #e85b3524}
+.btn:hover{background:#d94b2b;border-color:#d94b2b;color:#fff}
+.btn.outline{background:#fff;color:#d94b2b;border-color:#e8c2b5;box-shadow:none}
+.btn.dark{background:#26372c;border-color:#26372c;color:#fff;box-shadow:none}
+.hero-visual{height:425px}
+.hero-visual:before{inset:10px -30px 0 45px;border:0;border-radius:26px;background:#f2d5c4}
+.hero-visual img{inset:0 0 0 20px;width:calc(100% - 20px);height:390px;border-radius:24px;box-shadow:0 24px 55px #4e38221f}
+.hero-stamp{background:#26372c;color:#fff;border:5px solid #fff;border-radius:18px;font:700 15px/1.2 Manrope,Arial,sans-serif;transform:rotate(-5deg)}
+.benefitbar{background:#26372c;border:0;padding:17px 0}
+.benefits{color:#fff;font-size:11px}
+.benefits span:before{color:#f2a17e}
+.section{padding:74px 0}
+.section h2,.page-title{font-family:Manrope,Arial,sans-serif;font-weight:800;letter-spacing:-.055em;color:#252923}
+.section-sub{color:#777d72}
+.food-grid{gap:20px}
+.food{background:#fff;border:1px solid #ebe7de;border-radius:15px;box-shadow:0 5px 20px #20251b08}
+.food:hover{border-color:#edb19e;box-shadow:0 14px 35px #20251b12}
+.food-media{height:235px;background:#f5f2eb}
+.food img{height:235px;object-fit:contain}
+.food-body{padding:18px}
+.food h3{font-family:Manrope,Arial,sans-serif;font-size:17px;font-weight:800;letter-spacing:-.03em}
+.food p{color:#7b8077;line-height:1.6}
+.tag{color:#df5935;background:#fff0e9;padding:5px 8px;border-radius:20px;font-size:8px}
+.price{font-family:Manrope,Arial,sans-serif;font-size:22px;font-weight:800;color:#252923}
+.plus{background:#e85b35;color:#fff;border:0;border-radius:10px;width:39px;height:39px;font-size:23px}
+.plus:hover{background:#26372c;color:#fff}
+.promo{background:#fff7f0;border-top:1px solid #f1e4d8;border-bottom:1px solid #f1e4d8}
+.promo img{border:0;border-radius:18px;box-shadow:0 14px 40px #6c3e2017}
+.promo h2{font-family:Manrope,Arial,sans-serif;font-weight:800;letter-spacing:-.05em;color:#252923}
+.promo p{color:#686e64}
+.feature{background:#fff;border:1px solid #ebe7de;border-radius:14px}
+.feature strong{font-family:Manrope,Arial,sans-serif;color:#d94b2b}
+.feature p{color:#777d72}
+.page-intro p{color:#777d72}
+.filter{border-color:#e3dfd5;background:#fff;color:#555c52;border-radius:9px}
+.filter.active{background:#26372c;border-color:#26372c;color:#fff}
+.review{background:#fff;border:1px solid #ebe7de;border-radius:14px}
+.review blockquote{font-family:Manrope,Arial,sans-serif;color:#343a32;font-size:17px}
+.review small{color:#777d72}
+.form-card,.cart-panel,.profile-panel{background:#fff;border:1px solid #ebe7de;border-radius:15px;box-shadow:0 6px 24px #20251b08}
+.field label{color:#73796f}
+.field input,.field select,.field textarea,.loyalty-box .field input{background:#faf9f5;border:1px solid #e3dfd5;color:#252923;border-radius:8px}
+.field input:focus,.field textarea:focus,.field select:focus{border-color:#e85b35}
+.cart-line{border-color:#eee9df}
+.cart-line button{color:#df5935}
+.cart-total{color:#252923}
+.loyalty-box{background:#fff7f0;border-color:#f0c7b6;border-radius:11px}
+.loyalty-box>b,.balance{color:#d94b2b}
+.order-row{border-color:#eee9df}
+.empty,.hint{color:#777d72}
+footer{background:#26372c;border:0;color:#fff}
+.footer-note{color:#c3d0c3}
+.footer-links a:hover{color:#ffb397}
+.modal-bg{background:#182019bb}
+.modal{background:#fff;border:1px solid #e8e2d8;border-radius:16px;color:#252923;box-shadow:0 25px 80px #0003}
+.modal .hint{color:#777d72}
+.modal .field input{background:#faf9f5;color:#252923}
+.tab{background:#f6f3ed;color:#42483f;border-color:#e5e0d6;border-radius:8px}
+.tab.active{background:#26372c;color:#fff}
+.close{color:#777d72}
+.toast{background:#26372c;color:#fff;border-radius:10px}
+@media(max-width:800px){.hero-grid{gap:0}.hero-copy{padding:48px 0 8px}.hero-visual{height:340px}.hero-visual img{height:305px}.hero-visual:before{inset:5px -15px 0 28px}}
+@media(max-width:520px){header{height:68px}.logo{font-size:23px}.hero h1{font-size:59px}.hero-visual{height:285px}.hero-visual img{height:255px}.head-pill{border-radius:8px}.section{padding:52px 0}.food-grid{gap:11px}.food-media,.food img{height:155px}.food-body{padding:12px}.food h3{font-size:14px}.food p{font-size:11px;min-height:45px}.food-foot{gap:6px}.price{font-size:17px}.plus{width:34px;height:34px}}
+
+
+/* Keep the footer at the bottom on short pages (Reviews and Profile),
+   while letting it follow the content on longer pages. */
+html, body { min-height: 100%; }
+body { min-height: 100vh; display: flex; flex-direction: column; }
+main { flex: 1 0 auto; display: flex; flex-direction: column; }
+.page.active { display: block; flex: 1 0 auto; }
+footer { margin-top: auto; flex-shrink: 0; }
+
+</style>
+</head>
+<body>
+<header><div class="wrap head">
+<a class="logo" href="#home"><span class="logo-mark">М</span><span>Макошь<small>КАФЕ · ЗЕРНОГРАД</small></span></a>
+<nav class="desktop-nav"><a href="#home">Главная</a><a href="#reviews">Отзывы</a><a href="#booking">Бронирование</a><a href="#delivery">Заказать</a><a href="#cart">Корзина</a><a href="#profile">Профиль</a></nav><div class="head-actions"><button class="head-link" id="profileShortcut">Личный кабинет</button><button class="head-pill" id="cartShortcut">Корзина · <span id="cartCount">0</span></button><button class="hamb" id="hamb" aria-label="Открыть меню" aria-expanded="false"><span></span><span></span><span></span></button></div>
+<nav class="nav-pop" id="nav"><a href="#home">Главная</a><a href="#reviews">Отзывы</a><a href="#booking">Бронирование</a><a href="#delivery">Заказать</a><a href="#cart">Корзина</a><a href="#profile">Профиль и бонусы</a></nav>
+</div></header>
+<main>
+<section class="page active" id="home">
+<div class="hero"><div class="wrap hero-grid"><div class="hero-copy"><div class="eyebrow">Вкусно в Зернограде · с заботой о гостях</div><h1>Мак<em>ошь</em></h1><p>Пицца, стрит-фуд, WOK и любимые блюда на каждый день. Заходите к нам или заказывайте с доставкой — вкусный повод собраться вместе всегда найдётся.</p><div class="hero-actions"><a class="btn" href="#loyalty">Условия бонусной программы <span>→</span></a><a class="btn outline" href="#delivery">Заказать на сайте</a><a class="btn dark" href="https://imakosh.uds.app/c" target="_blank" rel="noopener">Заказать в приложении UDS ↗</a></div></div><div class="hero-visual"><img src="assets/hero.jpg" alt="Блюда кафе Макошь"/><div class="hero-stamp">Вкусно<br>и по-нашему</div></div></div></div>
+</div>
+
+<section class="promo" id="loyalty"><div class="wrap promo-grid"><img src="assets/story.jpg" alt="Горячие блюда кафе Макошь"/><div class="promo-copy"><div class="eyebrow">Бонусная программа</div><h2>Условия бонусной<br><span style="color:var(--gold2)">программы</span></h2><p>1 балл = 1 ₽. Баллами можно оплатить до 30% стоимости блюд. Напитки не участвуют в бонусной программе: за них баллы не начисляются, и оплатить их баллами нельзя. Регистрация на сайте не даёт приветственных баллов. Официальный бонусный баланс — в UDS.</p><a class="btn" href="https://imakosh.uds.app/" target="_blank" rel="noopener">Перейти в UDS →</a></div></div></section>
+<section class="map-section"><div class="wrap map-grid"><div><div class="eyebrow">Ждём вас в гости</div><h2>Как нас найти</h2><p>Кафе «Макошь» находится в Зернограде на улице Карла Маркса, 21. На карте можно приблизить район и посмотреть, как добраться.</p><div class="map-address"><strong>Макошь · кафе</strong><br>г. Зерноград, ул. Карла Маркса, 21<br><a href="tel:+79996948388">+7 (999) 694-83-88</a><br>Ежедневно · 10:00–22:00</div><a class="btn" href="https://www.openstreetmap.org/?mlat=46.8476&amp;mlon=40.3132#map=17/46.8476/40.3132" target="_blank" rel="noopener">Открыть карту отдельно ↗</a></div><div class="map-preview"><div id="makoshMap" role="application" aria-label="Карта расположения кафе Макошь"></div></div></div></section>
+
+</section>
+
+<section class="page" id="reviews"><div class="wrap page-intro"><div class="eyebrow">Нам важно ваше мнение</div><h1 class="page-title">Отзывы гостей</h1><p>Спасибо, что делитесь впечатлениями и возвращаетесь к нам снова.</p></div><div class="wrap section" style="padding-top:10px"><div class="review-grid"><article class="review"><div class="stars">★★★★★</div><blockquote>Гости особенно отмечают вкусную шаурму и щедрую начинку.</blockquote><small>По мотивам отзывов на Яндекс Картах</small></article><article class="review"><div class="stars">★★★★★</div><blockquote>В отзывах хвалят пиццу, картофель и доброжелательное обслуживание.</blockquote><small>По мотивам отзывов посетителей</small></article><article class="review"><div class="stars">★★★★★</div><blockquote>Посетители также отмечают удобство доставки и горячие заказы.</blockquote><small>По мотивам отзывов о доставке</small></article></div><p class="notice">Это краткие обобщения опубликованных отзывов, а не дословные цитаты. Оставить собственный отзыв можно на площадке, где вы нашли кафе.</p><a class="btn outline" href="https://imakosh.uds.app/" target="_blank" rel="noopener">Открыть страницу «Макошь» →</a></div></section>
+<section class="page" id="booking"><div class="wrap page-intro"><div class="eyebrow">Планируете визит?</div><h1 class="page-title">Бронирование</h1><p>Оставьте пожелания — мы свяжемся с вами для подтверждения. Заявка на сайте пока демонстрационная.</p></div><div class="wrap section" style="padding-top:10px"><form class="form-card" id="bookingForm"><div class="fields"><div class="field"><label>Ваше имя</label><input name="name" required placeholder="Имя"></div><div class="field"><label>Телефон</label><input name="phone" type="tel" required placeholder="+7 900 000-00-00"></div><div class="field"><label>Дата</label><input name="date" type="date" required></div><div class="field"><label>Время</label><input name="time" type="time" required></div><div class="field"><label>Гостей</label><select name="guests"><option>2</option><option>1</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option></select></div><div class="field"><label>Повод</label><select name="occasion"><option>Обычный визит</option><option>День рождения</option><option>Встреча с друзьями</option><option>Другое</option></select></div><div class="field full"><label>Комментарий</label><textarea name="comment" placeholder="Пожелания к визиту"></textarea></div></div><p class="hint">Для подтверждения позвоните по номеру +7 999 694-83-88. Отправка формы на сервер не подключена.</p><button class="btn" type="submit">Подготовить заявку</button><p class="hint" id="bookingStatus"></p></form></div></section>
+<section class="page" id="delivery"><div class="wrap page-intro"><div class="eyebrow">Любимые блюда — к вам</div><h1 class="page-title">Заказ на сайте</h1><p>Соберите корзину и отправьте заказ в кафе через WhatsApp или откройте приложение UDS. Заказ подтверждается сотрудником кафе.</p></div><div class="wrap section" style="padding-top:10px"><div class="eyebrow">Выберите блюда</div><div class="filters" id="filters" style="margin-top:14px"></div><div class="food-grid" id="menuGrid" style="margin-bottom:34px"></div><div class="order-choices" style="margin-top:24px"><a class="btn" href="#cart">Перейти в корзину →</a><a class="btn outline" href="https://imakosh.uds.app/c" target="_blank" rel="noopener">Заказать в приложении UDS ↗</a></div></div></section>
+<section class="page" id="cart"><div class="wrap page-intro"><div class="eyebrow">Ваш заказ</div><h1 class="page-title">Корзина</h1><p>Проверьте выбранные блюда, укажите данные доставки и отправьте заказ в кафе. Также можно перейти к заказу в приложении UDS.</p></div><div class="wrap section" style="padding-top:10px"><div class="delivery-layout"><div class="cart-panel"><h2 style="font:30px Georgia,serif;margin:0">Ваша корзина</h2><div id="cartLines"></div><div class="cart-total"><span>Сумма заказа</span><b id="cartTotal">0 ₽</b></div><div class="loyalty-box"><b>Оплата баллами «Макошь»</b><p class="hint">1 балл = 1 ₽. Можно списать до 30% стоимости еды. Напитки не участвуют в бонусной программе.</p><div class="hint" id="loyaltyInfo">Войдите в профиль, чтобы использовать баллы.</div><label class="field" style="margin:12px 0"><span>Списать баллы</span><input id="redeemPoints" type="number" min="0" step="1" value="0" inputmode="numeric" disabled></label><div class="cart-total"><span>Скидка баллами</span><b id="pointsDiscount">0 ₽</b></div><div class="cart-total"><span>К оплате</span><b id="payableTotal">0 ₽</b></div></div><div class="order-choices"><a class="btn outline" href="https://imakosh.uds.app/c" target="_blank" rel="noopener">Заказать в приложении UDS ↗</a></div></div><form class="form-card" id="deliveryForm"><h2 style="font:30px Georgia,serif;margin:0 0 20px">Данные доставки</h2><div class="field"><label>Имя</label><input name="name" required placeholder="Как к вам обращаться"></div><div class="field"><label>Телефон</label><input name="phone" type="tel" required placeholder="+7 900 000-00-00"></div><div class="field"><label>Адрес</label><input name="address" required placeholder="Улица, дом, квартира"></div><div class="field"><label>Комментарий курьеру</label><textarea name="comment" placeholder="Подъезд, этаж, домофон"></textarea></div><button class="btn" type="submit">Отправить заказ в кафе через WhatsApp →</button><p class="hint">После нажатия откроется WhatsApp с готовым сообщением. Проверьте заказ и нажмите «Отправить». Сотрудник кафе подтвердит заказ. Если WhatsApp недоступен, позвоните: +7 (999) 694-83-88.</p></form></div></div></section>
+<section class="page" id="profile"><div class="wrap page-intro"><div class="eyebrow">Ваши бонусы и покупки</div><h1 class="page-title">Личный кабинет</h1><p>Войдите или зарегистрируйтесь, чтобы посмотреть профиль и историю заказов.</p></div><div class="wrap section" style="padding-top:10px"><div id="profileContent"></div></div></section>
+</main>
+<footer><div class="wrap footer-row"><a class="logo" href="#home"><span class="logo-mark">М</span><span>Макошь<small>КАФЕ · ЗЕРНОГРАД</small></span></a><div class="footer-links"><a href="#home">Главная</a><a href="#reviews">Отзывы</a><a href="#booking">Бронирование</a><a href="#delivery">Заказать</a><a href="#cart">Корзина</a></div><div class="footer-note">Зерноград, ул. Карла Маркса, 21<br>Ежедневно · 10:00–22:00<br><a href="tel:+79996948388">+7 (999) 694-83-88</a></div><div class="footer-note"><a href="https://imakosh.uds.app/" target="_blank" rel="noopener">Официальный каталог UDS ↗</a><br>© 2026 «Макошь»</div></div></footer>
+<div class="modal-bg" id="authModal"><div class="modal"><button class="close" id="authClose">×</button><h2 id="authTitle">Создать аккаунт</h2><p class="hint" id="authHint">Создайте аккаунт, чтобы сохранять историю заказов.</p><div class="tabs"><button class="tab active" id="regTab">Регистрация</button><button class="tab" id="loginTab">Вход</button></div><form id="authForm"><div class="field" id="nameWrap"><label>Имя</label><input id="authName" placeholder="Ваше имя"></div><div class="field"><label>Gmail / e-mail</label><input id="authEmail" type="email" required placeholder="you@gmail.com"></div><div class="field"><label>Телефон</label><input id="authPhone" type="tel" placeholder="+7 900 000-00-00" autocomplete="tel"></div><div class="field"><label>Пароль</label><input id="authPassword" type="password" minlength="6" required placeholder="Минимум 6 символов"></div><button class="btn" id="authSubmit" type="submit">Зарегистрироваться</button></form><p class="hint">Регистрация проверяется сервером: один e-mail и один номер телефона могут быть привязаны только к одному аккаунту. Официальная программа лояльности кафе работает через UDS.</p></div></div>
+<div class="toast" id="toast"></div>
+<script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
+<script>
+const products=[
+{"name": "Шаурма «Сырный гигант»", "desc": "Шаурма из меню кафе «Макошь»", "price": 490, "cat": "Шаурма", "img": "assets/menu/shawarma.jpg", "tag": "Из UDS"},
+{"name": "Шаурма «Классическая»", "desc": "Шаурма из меню кафе «Макошь»", "price": 360, "cat": "Шаурма", "img": "assets/menu/uds_fixed/uds-02.webp", "tag": "Из UDS"},
+{"name": "Шаурма «По-царски»", "desc": "Шаурма из меню кафе «Макошь»", "price": 409, "cat": "Шаурма", "img": "assets/menu/uds_fixed/uds-03.webp", "tag": "Из UDS"},
+{"name": "Шаурма «Стрипс»", "desc": "Шаурма из меню кафе «Макошь»", "price": 310, "cat": "Шаурма", "img": "assets/menu/uds_fixed/uds-04.webp", "tag": "Из UDS"},
+{"name": "Шаурма «Сырная»", "desc": "Шаурма из меню кафе «Макошь»", "price": 370, "cat": "Шаурма", "img": "assets/menu/uds_fixed/uds-05.webp", "tag": "Из UDS"},
+{"name": "Шаурма «Грибная»", "desc": "Шаурма из меню кафе «Макошь»", "price": 330, "cat": "Шаурма", "img": "assets/menu/uds_fixed/uds-06.webp", "tag": "Из UDS"},
+{"name": "Шаурма «Спайси»", "desc": "Шаурма из меню кафе «Макошь»", "price": 330, "cat": "Шаурма", "img": "assets/menu/uds_fixed/uds-07.webp", "tag": "Из UDS"},
+{"name": "Огурец маринованный 20 г", "desc": "Дополнение к блюду из каталога UDS", "price": 40, "cat": "Добавки", "img": "assets/menu/uds_fixed/uds-08.webp", "tag": "Добавка"},
+{"name": "Помидор 20 г", "desc": "Дополнение к блюду из каталога UDS", "price": 39, "cat": "Добавки", "img": "assets/menu/uds_fixed/uds-09.webp", "tag": "Добавка"},
+{"name": "Пепперони 20 г", "desc": "Дополнение к блюду из каталога UDS", "price": 63, "cat": "Добавки", "img": "assets/menu/uds_fixed/uds-10.webp", "tag": "Добавка"},
+{"name": "Огурец свежий 20 г", "desc": "Дополнение к блюду из каталога UDS", "price": 30, "cat": "Добавки", "img": "assets/menu/uds_fixed/uds-11.webp", "tag": "Добавка"},
+{"name": "Сосиска на выбор: говяжья или куриная", "desc": "Дополнение к блюду из каталога UDS", "price": 115, "cat": "Добавки", "img": "assets/menu/uds_fixed/uds-12.webp", "tag": "Добавка"},
+{"name": "Курица 130 г", "desc": "Дополнение к блюду из каталога UDS", "price": 230, "cat": "Добавки", "img": "assets/menu/uds_fixed/uds-13.webp", "tag": "Добавка"},
+{"name": "Котлета на выбор: говяжья или куриная", "desc": "Дополнение к блюду из каталога UDS", "price": 115, "cat": "Добавки", "img": "assets/menu/uds_fixed/uds-14.webp", "tag": "Добавка"},
+{"name": "Морковь по-корейски 20 г", "desc": "Дополнение к блюду из каталога UDS", "price": 70, "cat": "Добавки", "img": "assets/menu/uds_fixed/uds-15.webp", "tag": "Добавка"},
+{"name": "Халапеньо 20 г", "desc": "Дополнение к блюду из каталога UDS", "price": 70, "cat": "Добавки", "img": "assets/menu/uds_fixed/uds-16.webp", "tag": "Добавка"},
+{"name": "Сыр 20 г", "desc": "Дополнение к блюду из каталога UDS", "price": 80, "cat": "Добавки", "img": "assets/menu/uds_fixed/uds-17.webp", "tag": "Добавка"},
+{"name": "Бургер «Тропик»", "desc": "Бургер из меню кафе «Макошь»", "price": 378, "cat": "Бургеры", "img": "assets/menu/burger.jpg", "tag": "Из UDS"},
+{"name": "Ветчина 20 г", "desc": "Дополнение к блюду из каталога UDS", "price": 63, "cat": "Добавки", "img": "assets/menu/uds_fixed/uds-19.webp", "tag": "Добавка"},
+{"name": "Яйцо", "desc": "Дополнение к блюду из каталога UDS", "price": 69, "cat": "Добавки", "img": "assets/menu/uds_fixed/uds-20.webp", "tag": "Добавка"},
+{"name": "Грибы шампиньоны 20 г", "desc": "Дополнение к блюду из каталога UDS", "price": 40, "cat": "Добавки", "img": "assets/menu/uds_fixed/uds-21.webp", "tag": "Добавка"},
+{"name": "Бургер «Стрипс»", "desc": "Бургер из меню кафе «Макошь»", "price": 367, "cat": "Бургеры", "img": "assets/menu/uds_fixed/uds-22.webp", "tag": "Из UDS"},
+{"name": "Картофель фри 20 г", "desc": "Дополнение к блюду из каталога UDS", "price": 57, "cat": "Добавки", "img": "assets/menu/uds_fixed/uds-23.webp", "tag": "Добавка"},
+{"name": "Кальцоне «Острый»", "desc": "Горячая выпечка из меню кафе «Макошь»", "price": 800, "cat": "Пицца и выпечка", "img": "assets/menu/uds_fixed/uds-24.webp", "tag": "Из UDS"},
+{"name": "Бургер «Мегатройка»", "desc": "Бургер из меню кафе «Макошь»", "price": 945, "cat": "Бургеры", "img": "assets/menu/uds_fixed/uds-25.webp", "tag": "Из UDS"},
+{"name": "Бургер «Вкусный момент»", "desc": "Бургер из меню кафе «Макошь»", "price": 367, "cat": "Бургеры", "img": "assets/menu/uds_fixed/uds-26.webp", "tag": "Из UDS"},
+{"name": "Маслины 20 г", "desc": "Дополнение к блюду из каталога UDS", "price": 39, "cat": "Добавки", "img": "assets/menu/uds_fixed/uds-27.webp", "tag": "Добавка"},
+{"name": "Комбо №3", "desc": "Комбо-набор из меню кафе «Макошь»", "price": 460, "cat": "Комбо", "img": "assets/menu/uds_fixed/uds-28.webp", "tag": "Комбо"},
+{"name": "Бургер «Ананасовый стрипс»", "desc": "Бургер из меню кафе «Макошь»", "price": 367, "cat": "Бургеры", "img": "assets/menu/uds_fixed/uds-29.webp", "tag": "Из UDS"},
+{"name": "Кальцоне «Классический»", "desc": "Горячая выпечка из меню кафе «Макошь»", "price": 800, "cat": "Пицца и выпечка", "img": "assets/menu/uds_fixed/uds-30.webp", "tag": "Из UDS"},
+{"name": "Бургер «Чизбургер»", "desc": "Бургер из меню кафе «Макошь»", "price": 362, "cat": "Бургеры", "img": "assets/menu/uds_fixed/uds-31.webp", "tag": "Из UDS"},
+{"name": "Бекон 20 г", "desc": "Дополнение к блюду из каталога UDS", "price": 98, "cat": "Добавки", "img": "assets/menu/uds_fixed/uds-32.webp", "tag": "Добавка"},
+{"name": "Бургер «Тайный дымок»", "desc": "Бургер из меню кафе «Макошь»", "price": 415, "cat": "Бургеры", "img": "assets/menu/uds_fixed/uds-33.webp", "tag": "Из UDS"},
+{"name": "Лук 20 г", "desc": "Дополнение к блюду из каталога UDS", "price": 29, "cat": "Добавки", "img": "assets/menu/uds_fixed/uds-34.webp", "tag": "Добавка"},
+{"name": "Комбо №5", "desc": "Комбо-набор из меню кафе «Макошь»", "price": 557, "cat": "Комбо", "img": "assets/menu/uds_fixed/uds-35.webp", "tag": "Комбо"},
+{"name": "Хот-дог «По-деревенски»", "desc": "Хот-дог из меню кафе «Макошь»", "price": 290, "cat": "Хот-доги", "img": "assets/menu/uds_fixed/uds-36.webp", "tag": "Из UDS"},
+{"name": "Комбо №4", "desc": "Комбо-набор из меню кафе «Макошь»", "price": 472, "cat": "Комбо", "img": "assets/menu/uds_fixed/uds-37.webp", "tag": "Комбо"},
+{"name": "Перец болгарский 20 г", "desc": "Дополнение к блюду из каталога UDS", "price": 40, "cat": "Добавки", "img": "assets/menu/uds_fixed/uds-38.webp", "tag": "Добавка"},
+{"name": "Хачапури с сыром", "desc": "Горячая выпечка из меню кафе «Макошь»", "price": 555, "cat": "Пицца и выпечка", "img": "assets/menu/uds_fixed/uds-39.webp", "tag": "Из UDS"},
+{"name": "Хот-дог сырный", "desc": "Хот-дог из меню кафе «Макошь»", "price": 310, "cat": "Хот-доги", "img": "assets/menu/uds_fixed/uds-40.webp", "tag": "Из UDS"},
+{"name": "Кесадилья с пепперони", "desc": "Стрит-фуд из меню кафе «Макошь»", "price": 550, "cat": "Стрит-фуд", "img": "assets/menu/uds_fixed/uds-41.webp", "tag": "Из UDS"},
+{"name": "Бургер «Сырный»", "desc": "Бургер из меню кафе «Макошь»", "price": 350, "cat": "Бургеры", "img": "assets/menu/uds_fixed/uds-42.webp", "tag": "Из UDS"},
+{"name": "Хот-дог в лаваше классический", "desc": "Хот-дог из меню кафе «Макошь»", "price": 330, "cat": "Хот-доги", "img": "assets/menu/uds_fixed/uds-43.webp", "tag": "Из UDS"},
+{"name": "Хот-дог классический", "desc": "Хот-дог из меню кафе «Макошь»", "price": 270, "cat": "Хот-доги", "img": "assets/menu/uds_fixed/uds-44.webp", "tag": "Из UDS"},
+{"name": "Кесадилья с томатами и сыром", "desc": "Стрит-фуд из меню кафе «Макошь»", "price": 550, "cat": "Стрит-фуд", "img": "assets/menu/uds_fixed/uds-45.webp", "tag": "Из UDS"},
+{"name": "Бургер «Чикен»", "desc": "Бургер из меню кафе «Макошь»", "price": 362, "cat": "Бургеры", "img": "assets/menu/uds_fixed/uds-46.webp", "tag": "Из UDS"},
+{"name": "Хот-дог в лаваше сырный", "desc": "Хот-дог из меню кафе «Макошь»", "price": 335, "cat": "Хот-доги", "img": "assets/menu/uds_fixed/uds-47.webp", "tag": "Из UDS"},
+{"name": "Френч-дог", "desc": "Хот-дог из меню кафе «Макошь»", "price": 210, "cat": "Хот-доги", "img": "assets/menu/uds_fixed/uds-48.webp", "tag": "Из UDS"},
+{"name": "Запечённая картошка", "desc": "Закуска из меню кафе «Макошь»", "price": 400, "cat": "Закуски", "img": "assets/menu/uds_fixed/uds-49.webp", "tag": "Из UDS"},
+{"name": "Бургер «Спайси маленький»", "desc": "Бургер из меню кафе «Макошь»", "price": 362, "cat": "Бургеры", "img": "assets/menu/uds_fixed/uds-50.webp", "tag": "Из UDS"},
+{"name": "Бургер «Спайси большой»", "desc": "Бургер из меню кафе «Макошь»", "price": 509, "cat": "Бургеры", "img": "assets/menu/uds_fixed/uds-51.webp", "tag": "Из UDS"},
+{"name": "Донер с курицей", "desc": "Стрит-фуд из меню кафе «Макошь»", "price": 380, "cat": "Стрит-фуд", "img": "assets/menu/uds_fixed/uds-52.webp", "tag": "Из UDS"},
+{"name": "Бургер «Тайфун чили»", "desc": "Бургер из меню кафе «Макошь»", "price": 605, "cat": "Бургеры", "img": "assets/menu/uds_fixed/uds-53.webp", "tag": "Из UDS"},
+{"name": "Гирос", "desc": "Стрит-фуд из меню кафе «Макошь»", "price": 415, "cat": "Стрит-фуд", "img": "assets/menu/gyro-wrap.jpg", "tag": "Из UDS"},
+{"name": "Весёлая компашка", "desc": "Комбо-набор из меню кафе «Макошь»", "price": 575, "cat": "Комбо", "img": "assets/menu/uds_fixed/uds-55.webp", "tag": "Комбо"},
+{"name": "Жульен 40 см", "desc": "Горячая выпечка из меню кафе «Макошь»", "price": 968, "cat": "Пицца и выпечка", "img": "assets/menu/uds_fixed/uds-56.webp", "tag": "Из UDS"},
+{"name": "Фахитос", "desc": "Стрит-фуд из меню кафе «Макошь»", "price": 380, "cat": "Стрит-фуд", "img": "assets/menu/uds_fixed/uds-57.webp", "tag": "Из UDS"},
+{"name": "Снек бокс", "desc": "Закуска из меню кафе «Макошь»", "price": 1050, "cat": "Закуски", "img": "assets/menu/uds_fixed/uds-58.webp", "tag": "Из UDS"},
+{"name": "Ведёрко «Вкусно крылышки»", "desc": "Закуска из меню кафе «Макошь»", "price": 850, "cat": "Закуски", "img": "assets/menu/wings.jpg", "tag": "Из UDS"},
+{"name": "Закусочник", "desc": "Закуска из меню кафе «Макошь»", "price": 1064, "cat": "Закуски", "img": "assets/menu/uds_fixed/uds-60.webp", "tag": "Из UDS"}
+];
+// Корзина живёт только в памяти текущей загрузки страницы.
+// Владелец корзины — активный аккаунт; после перезагрузки она намеренно пуста.
+let cart=[], cartOwnerId=(user()?.id || null), activeCat="Все", register=true;
+function currentCartOwner(){const u=user();return u&&u.id?String(u.id):null}
+function ensureCartOwner(){const owner=currentCartOwner();if(owner!==cartOwnerId){cart=[];cartOwnerId=owner;const redeem=$("redeemPoints");if(redeem)redeem.value=0;renderCart();}}
+
+if(window.maplibregl && document.getElementById("makoshMap")){const map=new maplibregl.Map({container:"makoshMap",style:"https://tiles.openfreemap.org/styles/liberty",center:[40.3132,46.8476],zoom:15.5,scrollZoom:false,attributionControl:true});map.addControl(new maplibregl.NavigationControl({showCompass:false}),"top-left");const popup=new maplibregl.Popup({offset:28,closeButton:false}).setHTML("<strong>Макошь</strong><br>Зерноград, ул. Карла Маркса, 21");new maplibregl.Marker({color:"#c68b45"}).setLngLat([40.3132,46.8476]).setPopup(popup).addTo(map);}
+const $=id=>document.getElementById(id),rub=n=>n.toLocaleString("ru-RU")+" ₽";
+function notify(t){$("toast").textContent=t;$("toast").classList.add("show");setTimeout(()=>$ ("toast").classList.remove("show"),2300)}
+function user(){return JSON.parse(localStorage.getItem("makoshUser")||"null")}
+function renderCards(target,list){$(target).innerHTML=list.map(p=>`<article class="food"><div class="food-media"><img src="${p.img}" alt="${p.name}" loading="lazy"></div><div class="food-body"><div class="food-meta"><h3>${p.name}</h3><span class="tag">${p.tag}</span></div><p>${p.desc}</p><div class="food-foot"><span class="price">${rub(p.price)}</span><button class="plus" onclick="add('${p.name}')" aria-label="Добавить ${p.name}">+</button></div></div></article>`).join("")}
+function renderMenu(){let cats=["Все",...new Set(products.map(p=>p.cat))];$("filters").innerHTML=cats.map(c=>`<button class="filter ${c===activeCat?"active":""}" onclick="activeCat='${c}';renderMenu()">${c}</button>`).join("");renderCards("menuGrid",activeCat==="Все"?products:products.filter(p=>p.cat===activeCat))}
+function add(name){ensureCartOwner();let p=products.find(x=>x.name===name);if(!p)return;let line=cart.find(x=>x.name===name);if(line)line.qty++;else cart.push({name:p.name,price:p.price,qty:1,cat:p.cat});saveCart();notify("Добавлено в корзину")}
+function saveCart(){renderCart();}
+function isDrink(x){return /напит|drink|вода|сок|лимонад|кофе|чай/i.test((x.cat||"")+" "+(x.name||""))}
+function cartTotals(){let total=cart.reduce((a,x)=>a+x.price*x.qty,0),eligible=cart.reduce((a,x)=>a+(isDrink(x)?0:x.price*x.qty),0),u=user(),balance=u?Math.max(0,Number(u.points)||0):0,max=Math.min(balance,Math.floor(eligible*.30)),input=$("redeemPoints"),requested=input?Math.max(0,Math.floor(Number(input.value)||0)):0,redeemed=Math.min(requested,max);return {total,eligible,balance,max,redeemed,payable:total-redeemed}}
+function renderCart(){ensureCartOwner();let n=cart.reduce((a,x)=>a+x.qty,0);$("cartCount").textContent=n;$("cartLines").innerHTML=cart.length?cart.map(x=>`<div class="cart-line"><span>${x.name} × ${x.qty}${isDrink(x)?" · без бонусов":""}</span><b>${rub(x.price*x.qty)}</b><button onclick="removeLine('${x.name}')">×</button></div>`).join(""):"<div class='empty'>Корзина пуста. Добавьте блюда из меню.</div>";let t=cartTotals(),input=$("redeemPoints");if(input){input.disabled=!user()||t.max===0;input.max=t.max;if(Number(input.value)>t.max)input.value=t.max;let actual=cartTotals();$("cartTotal").textContent=rub(actual.total);$("pointsDiscount").textContent=rub(actual.redeemed);$("payableTotal").textContent=rub(actual.payable);$("loyaltyInfo").textContent=user()?`На вашем демо-счёте: ${actual.balance} баллов. Максимум к списанию сейчас: ${actual.max} баллов.`:"Войдите в профиль, чтобы использовать баллы."}}
+function removeLine(name){cart=cart.filter(x=>x.name!==name);saveCart()}
+$("redeemPoints").addEventListener("input",()=>{let t=cartTotals();if(Number($("redeemPoints").value)>t.max)$("redeemPoints").value=t.max;renderCart()});
+function route(){let id=location.hash.slice(1)||"home";if(!["home","reviews","booking","delivery","cart","profile"].includes(id))id="home";document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===id));$("nav").classList.remove("open");$("hamb").setAttribute("aria-expanded","false");if(id==="profile")renderProfile();if(id==="delivery"){renderMenu()}if(id==="cart"){renderCart()}window.scrollTo(0,0)}
+function openAuth(isRegister=true){register=isRegister;$("authModal").classList.add("open");$("regTab").classList.toggle("active",register);$("loginTab").classList.toggle("active",!register);$("nameWrap").style.display=register?"grid":"none";$("authName").required=register;$("authTitle").textContent=register?"Создать аккаунт":"С возвращением";$("authHint").textContent=register?"Создайте аккаунт, чтобы сохранять историю заказов.":"Войдите, чтобы увидеть бонусы и заказы.";$("authSubmit").textContent=register?"Зарегистрироваться":"Войти"}
+function renderProfile(){let u=user(),orders=JSON.parse(localStorage.getItem("makoshOrders")||"[]");if(!u){$("profileContent").innerHTML=`<div class="profile-panel"><h2 style="font:30px Georgia,serif">Войдите в личный кабинет</h2><p class="hint">Регистрация на сайте не начисляет баллы. Условия и официальный бонусный баланс программы лояльности смотрите в UDS.</p><button class="btn" onclick="openAuth(true)">Создать аккаунт</button> <button class="btn dark" onclick="openAuth(false)">Войти</button> <a class="btn outline" href="https://imakosh.uds.app/" target="_blank" rel="noopener">Бонусы UDS</a></div>`;return}
+$("profileContent").innerHTML=`<div class="profile-panel"><div class="eyebrow">Ваш аккаунт</div><h2 style="font:34px Georgia,serif">${u.name}</h2><p class="hint">${u.email}${u.phone?" · "+u.phone:""}</p><div class="balance">${u.points} <span style="font:14px Arial">баллов</span></div><p class="hint">1 балл = 1 ₽. Списание — до 30% стоимости еды; напитки исключены. Это демонстрационный баланс сайта, не синхронизированный с UDS.</p><a class="btn" href="https://imakosh.uds.app/" target="_blank" rel="noopener">Открыть UDS →</a> <button class="btn dark" onclick="logout()">Выйти</button></div><div class="profile-panel"><h2 style="font:29px Georgia,serif">Недавние заказы</h2>${orders.length?orders.slice().reverse().map(o=>`<div class="order-row"><span><b>${o.date}</b><br><span style="color:#a8957e">${o.items}<br>${o.redeemedPoints?"Списано: "+o.redeemedPoints+" баллов · ":""}К оплате: ${rub(o.payable??o.total)}</span></span><b>${rub(o.payable??o.total)}</b></div>`).join(""):"<p class='empty'>Здесь появятся демо-заказы, оформленные на этом устройстве.</p>"}</div>`}
+function logout(){localStorage.removeItem("makoshUser");cart=[];cartOwnerId=null;$("redeemPoints").value=0;renderCart();renderProfile();notify("Вы вышли из аккаунта; корзина очищена")}
+$("hamb").onclick=()=>{$("nav").classList.toggle("open");$("hamb").setAttribute("aria-expanded",$("nav").classList.contains("open"))};
+$("cartShortcut").onclick=()=>location.hash="cart";$("profileShortcut").onclick=()=>{location.hash="profile";if(!user())openAuth(true)};
+$("authClose").onclick=()=>$("authModal").classList.remove("open");$("regTab").onclick=()=>openAuth(true);$("loginTab").onclick=()=>openAuth(false);
+$("authForm").onsubmit=async e=>{e.preventDefault();const email=$("authEmail").value.trim().toLowerCase(),password=$("authPassword").value;const payload={email,password};if(register){payload.name=$("authName").value.trim();payload.phone=$("authPhone").value.trim();if(!payload.phone){notify("Укажите номер телефона");$("authPhone").focus();return}}const submit=$("authSubmit");submit.disabled=true;submit.textContent="Подождите…";try{const response=await fetch(register?"/api/register":"/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const result=await response.json();if(!response.ok){notify(result.error||"Не удалось выполнить запрос");return}const u=result.user;localStorage.setItem("makoshUser",JSON.stringify(u));cart=[];cartOwnerId=u.id||null;$("redeemPoints").value=0;renderCart();notify(register?"Аккаунт создан":"Вы вошли в аккаунт");$("authModal").classList.remove("open");if(location.hash==="#profile")renderProfile()}catch(error){notify("Сервер регистрации недоступен. Проверьте подключение.")}finally{submit.disabled=false;submit.textContent=register?"Зарегистрироваться":"Войти"}};
+$("bookingForm").onsubmit=e=>{e.preventDefault();$("bookingStatus").textContent="Заявка подготовлена. Чтобы подтвердить бронирование, позвоните в кафе: +7 999 694-83-88.";notify("Форма заполнена")};
+$("deliveryForm").onsubmit=e=>{e.preventDefault();if(!cart.length){notify("Корзина пуста");return}let f=new FormData(e.target),t=cartTotals();let items=cart.map(x=>`• ${x.name} × ${x.qty} — ${rub(x.price*x.qty)}`).join("\n");let message=["Здравствуйте! Хочу оформить заказ в кафе «Макошь».","",items,"","Сумма: "+rub(t.total),"Скидка баллами: "+rub(t.redeemed),"К оплате: "+rub(t.payable),"","Имя: "+f.get("name"),"Телефон: "+f.get("phone"),"Адрес: "+f.get("address"),"Комментарий: "+(f.get("comment")||"нет"),"","Пожалуйста, подтвердите заказ."].join("\n");let url="https://wa.me/79996948388?text="+encodeURIComponent(message);window.open(url,"_blank","noopener,noreferrer");let orders=JSON.parse(localStorage.getItem("makoshOrders")||"[]");orders.push({date:new Date().toLocaleString("ru-RU"),items:cart.map(x=>x.name+" × "+x.qty).join(", "),total:t.total,redeemedPoints:t.redeemed,payable:t.payable,address:f.get("address"),status:"Отправлен в WhatsApp — ожидает подтверждения"});localStorage.setItem("makoshOrders",JSON.stringify(orders));notify("Заказ подготовлен в WhatsApp — отправьте сообщение кафе")};
+window.addEventListener("hashchange",route);renderCart();route();
+</script>
+</body></html>
