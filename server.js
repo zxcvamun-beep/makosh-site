@@ -9,6 +9,7 @@ const usersFile = path.join(dataDir, "users.json");
 const menuFile = path.join(dataDir, "menu.json");
 const newsFile = path.join(dataDir, "news.json");
 const sessionsFile = path.join(dataDir, "sessions.json");
+const ordersFile = path.join(dataDir, "orders.json");
 const menuSeedFile = path.join(root, "menu_seed.json");
 
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "admin@makosh.ru").trim().toLowerCase();
@@ -83,6 +84,14 @@ function readNews() {
 }
 function writeNews(news) {
   writeJson(newsFile, news);
+}
+
+function readOrders() {
+  const data = readJson(ordersFile, []);
+  return Array.isArray(data) ? data : [];
+}
+function writeOrders(orders) {
+  writeJson(ordersFile, orders);
 }
 
 function readSessions() {
@@ -185,6 +194,70 @@ function getSessionUser(req) {
   return { user, token };
 }
 
+
+function orderStatsForUser(orders, userId, userEmail) {
+  const list = orders.filter((o) => {
+    if (userId && o.userId && String(o.userId) === String(userId)) return true;
+    if (userEmail && o.userEmail && String(o.userEmail).toLowerCase() === String(userEmail).toLowerCase()) return true;
+    return false;
+  });
+  list.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  let purchases = 0;
+  let returns = 0;
+  let turnover = 0;
+  let returnedSum = 0;
+  for (const o of list) {
+    const st = o.status || "pending";
+    const pay = Number(o.payable) || 0;
+    if (st === "returned") {
+      returns += 1;
+      returnedSum += pay;
+    } else if (st !== "cancelled") {
+      purchases += 1;
+      turnover += pay;
+    }
+  }
+  const last = list[0] || null;
+  return {
+    orderCount: list.length,
+    purchases,
+    returns,
+    turnover,
+    returnedSum,
+    netRevenue: turnover,
+    lastOrderAt: last ? last.createdAt : null,
+    lastOrders: list.slice(0, 5).map((o) => ({
+      id: o.id,
+      createdAt: o.createdAt,
+      payable: o.payable,
+      total: o.total,
+      status: o.status || "pending",
+      items: o.itemsLabel || (Array.isArray(o.items) ? o.items.map((x) => x.name + " × " + x.qty).join(", ") : ""),
+      address: o.address || null,
+      phone: o.phone || null
+    }))
+  };
+}
+
+function siteOrderStats(orders) {
+  let purchases = 0;
+  let returns = 0;
+  let turnover = 0;
+  let returnedSum = 0;
+  for (const o of orders) {
+    const st = o.status || "pending";
+    const pay = Number(o.payable) || 0;
+    if (st === "returned") {
+      returns += 1;
+      returnedSum += pay;
+    } else if (st !== "cancelled") {
+      purchases += 1;
+      turnover += pay;
+    }
+  }
+  return { purchases, returns, turnover, returnedSum, netRevenue: turnover, orderCount: orders.length };
+}
+
 async function ensureAdmin() {
   const users = readUsers();
   let admin = users.find((u) => u.email === ADMIN_EMAIL);
@@ -213,6 +286,7 @@ async function ensureAdmin() {
   // always ensure menu exists
   readMenu();
   if (!fs.existsSync(newsFile)) writeNews([]);
+  if (!fs.existsSync(ordersFile)) writeOrders([]);
 }
 
 const server = http.createServer(async (req, res) => {
@@ -331,21 +405,35 @@ const server = http.createServer(async (req, res) => {
     return { sess };
   };
 
-  // List users
+  // List users with order stats
   if (req.method === "GET" && pathname === "/api/admin/users") {
     const auth = requireAdmin();
     if (auth.error) return send(res, auth.error, { error: auth.msg });
-    const users = readUsers().map((u) => ({
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      phone: u.phone || null,
-      role: u.role || "user",
-      banned: !!u.banned,
-      points: u.points || 0,
-      createdAt: u.createdAt || null
-    }));
-    return send(res, 200, { users });
+    const orders = readOrders();
+    const users = readUsers().map((u) => {
+      const st = orderStatsForUser(orders, u.id, u.email);
+      return {
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        phone: u.phone || null,
+        role: u.role || "user",
+        banned: !!u.banned,
+        points: u.points || 0,
+        createdAt: u.createdAt || null,
+        stats: {
+          purchases: st.purchases,
+          returns: st.returns,
+          turnover: st.turnover,
+          returnedSum: st.returnedSum,
+          netRevenue: st.netRevenue,
+          orderCount: st.orderCount,
+          lastOrderAt: st.lastOrderAt
+        },
+        lastOrders: st.lastOrders
+      };
+    });
+    return send(res, 200, { users, site: siteOrderStats(orders) });
   }
 
   // Ban / unban
@@ -472,6 +560,141 @@ const server = http.createServer(async (req, res) => {
     writeNews(next);
     return send(res, 200, { ok: true });
   }
+
+
+  // Create order (logged-in preferred; guest allowed)
+  if (req.method === "POST" && pathname === "/api/orders") {
+    try {
+      const body = await readBody(req);
+      const sess = getSessionUser(req);
+      const items = Array.isArray(body.items) ? body.items : [];
+      if (!items.length) return send(res, 400, { error: "Корзина пуста." });
+      const normalized = items.slice(0, 50).map((x) => ({
+        name: String(x.name || "").trim().slice(0, 120),
+        price: Number(x.price) || 0,
+        qty: Math.max(1, Math.min(99, Number(x.qty) || 1)),
+        cat: String(x.cat || "").trim().slice(0, 60)
+      })).filter((x) => x.name);
+      if (!normalized.length) return send(res, 400, { error: "Нет позиций заказа." });
+      const total = Number(body.total);
+      const payable = Number(body.payable);
+      const redeemedPoints = Number(body.redeemedPoints) || 0;
+      if (!Number.isFinite(total) || !Number.isFinite(payable) || total < 0 || payable < 0) {
+        return send(res, 400, { error: "Некорректная сумма заказа." });
+      }
+      const phone = body.phone ? (normalizePhone(body.phone) || String(body.phone).trim().slice(0, 30)) : (sess && sess.user.phone) || null;
+      const order = {
+        id: crypto.randomUUID(),
+        userId: sess ? sess.user.id : null,
+        userEmail: sess ? sess.user.email : (String(body.email || "").trim().toLowerCase() || null),
+        userName: sess ? sess.user.name : String(body.name || "").trim().slice(0, 100),
+        phone,
+        items: normalized,
+        itemsLabel: normalized.map((x) => x.name + " × " + x.qty).join(", "),
+        total,
+        redeemedPoints,
+        payable,
+        address: String(body.address || "").trim().slice(0, 300),
+        comment: String(body.comment || "").trim().slice(0, 500),
+        status: "pending",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      const orders = readOrders();
+      orders.push(order);
+      writeOrders(orders);
+      return send(res, 201, {
+        order: {
+          id: order.id,
+          createdAt: order.createdAt,
+          payable: order.payable,
+          total: order.total,
+          status: order.status,
+          itemsLabel: order.itemsLabel
+        }
+      });
+    } catch (e) {
+      console.error(e);
+      return send(res, 500, { error: "Не удалось сохранить заказ." });
+    }
+  }
+
+  // My orders
+  if (req.method === "GET" && pathname === "/api/orders/me") {
+    const sess = getSessionUser(req);
+    if (!sess) return send(res, 401, { error: "Требуется вход." });
+    const orders = readOrders()
+      .filter((o) => o.userId === sess.user.id || (o.userEmail && o.userEmail === sess.user.email))
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+      .slice(0, 50)
+      .map((o) => ({
+        id: o.id,
+        date: o.createdAt,
+        items: o.itemsLabel,
+        total: o.total,
+        redeemedPoints: o.redeemedPoints,
+        payable: o.payable,
+        address: o.address,
+        status: o.status || "pending"
+      }));
+    return send(res, 200, { orders });
+  }
+
+  // Admin: all orders or by user
+  if (req.method === "GET" && pathname === "/api/admin/orders") {
+    const auth = requireAdmin();
+    if (auth.error) return send(res, auth.error, { error: auth.msg });
+    const url = new URL(req.url, "http://localhost");
+    const userId = url.searchParams.get("userId");
+    let orders = readOrders();
+    if (userId) orders = orders.filter((o) => String(o.userId) === String(userId));
+    orders = orders
+      .slice()
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+      .slice(0, 200)
+      .map((o) => ({
+        id: o.id,
+        userId: o.userId,
+        userName: o.userName,
+        userEmail: o.userEmail,
+        phone: o.phone,
+        createdAt: o.createdAt,
+        payable: o.payable,
+        total: o.total,
+        redeemedPoints: o.redeemedPoints,
+        status: o.status || "pending",
+        items: o.itemsLabel,
+        address: o.address,
+        comment: o.comment
+      }));
+    return send(res, 200, { orders, site: siteOrderStats(readOrders()) });
+  }
+
+  // Admin: change order status (returned / completed / cancelled / confirmed)
+  if (req.method === "POST" && pathname === "/api/admin/orders/status") {
+    try {
+      const auth = requireAdmin();
+      if (auth.error) return send(res, auth.error, { error: auth.msg });
+      const body = await readBody(req);
+      const orderId = String(body.orderId || "");
+      const status = String(body.status || "").trim();
+      const allowed = ["pending", "confirmed", "completed", "returned", "cancelled"];
+      if (!orderId || !allowed.includes(status)) {
+        return send(res, 400, { error: "Укажите orderId и статус: " + allowed.join(", ") });
+      }
+      const orders = readOrders();
+      const order = orders.find((o) => o.id === orderId);
+      if (!order) return send(res, 404, { error: "Заказ не найден." });
+      order.status = status;
+      order.updatedAt = new Date().toISOString();
+      writeOrders(orders);
+      return send(res, 200, { order: { id: order.id, status: order.status, payable: order.payable, userId: order.userId } });
+    } catch (e) {
+      console.error(e);
+      return send(res, 500, { error: "Ошибка сервера." });
+    }
+  }
+
 
   if (pathname.startsWith("/api/")) return send(res, 404, { error: "API endpoint not found" });
 
