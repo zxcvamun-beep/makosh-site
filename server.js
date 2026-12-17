@@ -647,6 +647,46 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { orders });
   }
 
+
+  // User cancels own order
+  if (req.method === "POST" && pathname === "/api/orders/cancel") {
+    try {
+      const sess = getSessionUser(req);
+      if (!sess) return send(res, 401, { error: "Требуется вход." });
+      const body = await readBody(req);
+      const orderId = String(body.orderId || "");
+      if (!orderId) return send(res, 400, { error: "Не указан заказ." });
+      const orders = readOrders();
+      const order = orders.find((o) => o.id === orderId);
+      if (!order) return send(res, 404, { error: "Заказ не найден." });
+      const owns =
+        (order.userId && order.userId === sess.user.id) ||
+        (order.userEmail && order.userEmail === sess.user.email);
+      if (!owns) return send(res, 403, { error: "Это не ваш заказ." });
+      const st = normalizeOrderStatus(order.status);
+      if (!["new", "pending", "in_progress", "confirmed"].includes(st)) {
+        return send(res, 400, {
+          error: "Заказ уже в доставке или завершён — отменить можно только через кафе."
+        });
+      }
+      order.status = "cancelled";
+      order.updatedAt = new Date().toISOString();
+      order.cancelledBy = "user";
+      writeOrders(orders);
+      return send(res, 200, {
+        order: {
+          id: order.id,
+          status: "cancelled",
+          payable: order.payable
+        }
+      });
+    } catch (e) {
+      console.error(e);
+      return send(res, 500, { error: "Не удалось отменить заказ." });
+    }
+  }
+
+
   // Admin: all orders or by user
   if (req.method === "GET" && pathname === "/api/admin/orders") {
     const auth = requireAdmin();
