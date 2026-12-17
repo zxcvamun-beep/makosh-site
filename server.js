@@ -2,6 +2,19 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { Pool } = require("pg");
+
+const db = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL.includes("localhost") ? false : { rejectUnauthorized: false } }) : null;
+let dbReady = false;
+async function initMessagingDb() {
+  if (!db) return;
+  await db.query(`CREATE TABLE IF NOT EXISTS makosh_notifications (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, news_id TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), read_at TIMESTAMPTZ)`);
+  await db.query(`CREATE INDEX IF NOT EXISTS makosh_notifications_user_idx ON makosh_notifications(user_id, created_at DESC)`);
+  await db.query(`CREATE TABLE IF NOT EXISTS makosh_messages (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_role TEXT NOT NULL, body TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), read_at TIMESTAMPTZ)`);
+  await db.query(`CREATE INDEX IF NOT EXISTS makosh_messages_thread_idx ON makosh_messages(user_id, created_at ASC)`);
+  dbReady = true;
+}
+function requireMessagingDb(res) { if (!db || !dbReady) { send(res, 503, { error: "Система сообщений пока не подключена. Администратору нужно добавить PostgreSQL и DATABASE_URL в Render." }); return false; } return true; }
 
 const root = __dirname;
 const dataDir = process.env.DATA_DIR || path.join(root, "data");
@@ -399,6 +412,68 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { user: publicUser(sess.user) });
   }
 
+  // Broadcast notifications for the current customer.
+  if (req.method === "GET" && pathname === "/api/notifications") {
+    const sess = getSessionUser(req);
+    if (!sess) return send(res, 401, { error: "Требуется вход." });
+    if (!requireMessagingDb(res)) return;
+    const result = await db.query("SELECT id,news_id AS \"newsId\",title,body,created_at AS \"createdAt\",read_at AS \"readAt\" FROM makosh_notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100", [sess.user.id]);
+    return send(res, 200, { items: result.rows });
+  }
+
+  if (req.method === "POST" && pathname === "/api/notifications/read") {
+    const sess = getSessionUser(req);
+    if (!sess) return send(res, 401, { error: "Требуется вход." });
+    if (!requireMessagingDb(res)) return;
+    const body = await readBody(req);
+    await db.query("UPDATE makosh_notifications SET read_at=NOW() WHERE id=$1 AND user_id=$2", [String(body.id || ""), sess.user.id]);
+    return send(res, 200, { ok: true });
+  }
+
+  // Private support chat: a customer talks only to admins; admins choose a customer thread.
+  if (req.method === "GET" && pathname === "/api/messages") {
+    const sess = getSessionUser(req);
+    if (!sess) return send(res, 401, { error: "Требуется вход." });
+    if (!requireMessagingDb(res)) return;
+    const url = new URL(req.url, "http://localhost");
+    const targetUserId = sess.user.role === "admin" ? String(url.searchParams.get("userId") || "") : sess.user.id;
+    if (!targetUserId) return send(res, 400, { error: "Выберите диалог." });
+    if (sess.user.role !== "admin" && targetUserId !== sess.user.id) return send(res, 403, { error: "Нет доступа к этому диалогу." });
+    const target = readUsers().find(u => u.id === targetUserId);
+    if (!target || target.role === "admin") return send(res, 404, { error: "Покупатель не найден." });
+    const result = await db.query("SELECT id,user_id AS \"userId\",sender_id AS \"senderId\",sender_role AS \"senderRole\",body,created_at AS \"createdAt\" FROM makosh_messages WHERE user_id=$1 ORDER BY created_at ASC LIMIT 500", [targetUserId]);
+    await db.query("UPDATE makosh_messages SET read_at=NOW() WHERE user_id=$1 AND sender_role<>$2 AND read_at IS NULL", [targetUserId, sess.user.role]);
+    return send(res, 200, { user: { id: target.id, name: target.name, email: target.email }, items: result.rows });
+  }
+
+  if (req.method === "GET" && pathname === "/api/admin/conversations") {
+    const sess = getSessionUser(req);
+    if (!sess) return send(res, 401, { error: "Требуется вход." });
+    if (sess.user.role !== "admin") return send(res, 403, { error: "Недостаточно прав." });
+    if (!requireMessagingDb(res)) return;
+    const result = await db.query(`SELECT user_id AS "userId", MAX(created_at) AS "lastAt",
+      (SELECT body FROM makosh_messages mm WHERE mm.user_id=makosh_messages.user_id ORDER BY mm.created_at DESC LIMIT 1) AS "lastMessage"
+      FROM makosh_messages GROUP BY user_id ORDER BY MAX(created_at) DESC`);
+    const users = readUsers();
+    const items = result.rows.map(row => { const u = users.find(x => x.id === row.userId); return u ? { ...row, name: u.name, email: u.email } : null; }).filter(Boolean);
+    return send(res, 200, { items });
+  }
+
+  if (req.method === "POST" && pathname === "/api/messages") {
+    const sess = getSessionUser(req);
+    if (!sess) return send(res, 401, { error: "Требуется вход." });
+    if (!requireMessagingDb(res)) return;
+    const body = await readBody(req);
+    const userId = sess.user.role === "admin" ? String(body.userId || "") : sess.user.id;
+    const message = String(body.body || "").trim().slice(0, 3000);
+    const target = readUsers().find(u => u.id === userId);
+    if (!target || target.role === "admin") return send(res, 404, { error: "Покупатель не найден." });
+    if (!message) return send(res, 400, { error: "Введите сообщение." });
+    const id = crypto.randomUUID();
+    await db.query("INSERT INTO makosh_messages(id,user_id,sender_id,sender_role,body) VALUES($1,$2,$3,$4,$5)", [id,userId,sess.user.id,sess.user.role === "admin" ? "admin" : "user",message]);
+    return send(res, 201, { item: { id, userId, senderId: sess.user.id, senderRole: sess.user.role, body: message, createdAt: new Date().toISOString() } });
+  }
+
   // ---- Admin only ----
   const requireAdmin = () => {
     const sess = getSessionUser(req);
@@ -544,7 +619,16 @@ const server = http.createServer(async (req, res) => {
       };
       news.push(item);
       writeNews(news);
-      return send(res, 201, { item });
+      if (db && dbReady) {
+        const users = readUsers().filter(u => u.role !== "admin");
+        for (const u of users) {
+          await db.query(
+            "INSERT INTO makosh_notifications(id,user_id,news_id,title,body) VALUES($1,$2,$3,$4,$5) ON CONFLICT(id) DO NOTHING",
+            [crypto.randomUUID(), u.id, item.id, item.title, item.body]
+          );
+        }
+      }
+      return send(res, 201, { item, broadcastTo: readUsers().filter(u => u.role !== "admin").length });
     } catch (e) {
       console.error(e);
       return send(res, 500, { error: "Ошибка сервера." });
@@ -768,7 +852,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 ensureAdmin()
-  .then(() => {
+  .then(async () => { await initMessagingDb();
     const port = Number(process.env.PORT) || 3000;
     server.listen(port, "0.0.0.0", () =>
       console.log(`«Макошь» запущен на порту ${port}; данные: ${dataDir}; админ: ${ADMIN_EMAIL}`)
