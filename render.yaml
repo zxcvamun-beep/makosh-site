@@ -15,3 +15,8 @@ services:
         value: production
       - key: DATA_DIR
         value: /var/data
+      # Optional: override admin login (defaults: admin@makosh.ru / MakoshAdmin2024!)
+      # - key: ADMIN_EMAIL
+      #   value: admin@makosh.ru
+      # - key: ADMIN_PASSWORD
+      #   value: change-me
