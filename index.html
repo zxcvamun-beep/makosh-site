@@ -271,6 +271,34 @@ footer { margin-top: auto; flex-shrink: 0; }
 .support-chat-body .admin-form{display:flex;flex-direction:column;gap:8px}
 .support-chat-body textarea{width:100%;min-height:76px;resize:vertical}
 @media(max-width:600px){.support-chat{position:fixed!important;left:12px!important;right:auto!important;top:auto!important;bottom:92px!important;z-index:99998!important;width:calc(100vw - 24px);height:min(72vh,540px)}}
+
+/* Final fixed placement for customer support launcher */
+#supportFloat.support-float{
+  position:fixed !important;
+  inset:auto auto max(20px, env(safe-area-inset-bottom)) 20px !important;
+  top:auto !important; right:auto !important;
+  transform:none !important;
+  z-index:2147483000 !important;
+  width:68px !important; height:68px !important;
+  display:flex !important;
+  align-items:center !important; justify-content:center !important;
+  border-radius:50% !important; overflow:hidden !important;
+  background:#fff !important; padding:7px !important;
+}
+#supportFloat.support-float:hover{transform:translateY(-2px) !important}
+#supportFloat.support-float img{
+  display:block !important; width:100% !important; height:100% !important;
+  object-fit:contain !important; opacity:1 !important; visibility:visible !important;
+}
+#supportChat.support-chat{
+  position:fixed !important; left:20px !important; right:auto !important;
+  top:auto !important; bottom:100px !important; z-index:2147482999 !important;
+}
+@media(max-width:600px){
+ #supportFloat.support-float{left:14px !important;bottom:max(14px, env(safe-area-inset-bottom)) !important;width:62px !important;height:62px !important}
+ #supportChat.support-chat{left:10px !important;right:10px !important;bottom:88px !important;width:auto !important}
+}
+
 </style>
 </head>
 <body>
@@ -430,7 +458,7 @@ async function renderAdminUserPage(userId){const box=$("adminUserContent");if(!b
 function newsToastDismissedId(){return localStorage.getItem("makoshNewsToastDismissed")||""}
 function dismissNewsToast(id){if(id)localStorage.setItem("makoshNewsToastDismissed",String(id));hideNewsToast()}
 function hideNewsToast(){const b=$("newsToast");if(b)b.hidden=true;if(newsToastTimer){clearTimeout(newsToastTimer);newsToastTimer=null}}
-function showNewsToast(item){const b=$("newsToast");if(!b||!item)return;const age=Date.now()-new Date(item.createdAt||0).getTime();if(!Number.isFinite(age)||age<0||age>86400000){hideNewsToast();return}const dismissed=newsToastDismissedId();if(dismissed&&dismissed===String(item.id))return;if(lastShownNewsId===String(item.id)&&!b.hidden)return;lastShownNewsId=String(item.id);$("newsToastTitle").textContent=item.title||"Новость";$("newsToastBody").textContent=item.body||"";const im=$("newsToastImage");if(im){im.hidden=!item.image;if(item.image)im.src=item.image;}b.hidden=false;b.dataset.newsId=item.id||"";if(newsToastTimer)clearTimeout(newsToastTimer);newsToastTimer=setTimeout(()=>hideNewsToast(),10000)}
+function showNewsToast(item){const b=$("newsToast");if(!b||!item)return;const age=Date.now()-new Date(item.createdAt||0).getTime();if(!Number.isFinite(age)||age<0||age>86400000){hideNewsToast();return}const dismissed=newsToastDismissedId();if(dismissed&&dismissed===String(item.id))return;if(lastShownNewsId===String(item.id)&&!b.hidden)return;lastShownNewsId=String(item.id);$("newsToastTitle").textContent=item.title||"Новость";$("newsToastBody").textContent=item.body||"";const im=$("newsToastImage");if(im){im.hidden=!item.image;if(item.image)im.src=item.image;}b.hidden=false;b.dataset.newsId=item.id||"";if(newsToastTimer)clearTimeout(newsToastTimer);newsToastTimer=setTimeout(()=>dismissNewsToast(item.id),10000)}
 async function checkNewNews(){try{const data=await api("/api/news");const items=data.items||[];if(!items.length){hideNewsToast();return}showNewsToast(items[0])}catch(e){}}
 function startLiveUpdates(){if(newsLiveTimer)clearInterval(newsLiveTimer);newsLiveTimer=setInterval(checkNewNews,2500);if(messageLiveTimer)clearInterval(messageLiveTimer);messageLiveTimer=setInterval(()=>{const u=user();if(!u)return;const chat=$("supportChat"),supportPage=$("support");const visible=(chat&&!chat.hidden)||(supportPage&&supportPage.classList.contains("active"));if(visible){if(u.role==="admin"){const activeThread=$("messageThread");if(activeThread&&activeThread.dataset.userId)openMessageThread(activeThread.dataset.userId);else loadMessageCenter()}else openMessageThread(u.id)}else if(u.role==="admin"&&location.hash==="#support")loadMessageCenter()},1800)}
 
@@ -464,6 +492,15 @@ $("bookingForm").onsubmit=e=>{e.preventDefault();$("bookingStatus").textContent=
 $("deliveryForm").onsubmit=async e=>{e.preventDefault();if(!user()){notify("Для оформления заказа зарегистрируйтесь или войдите.");openAuth(true);return}if(!cart.length){notify("Корзина пуста");return}const f=new FormData(e.target),t=cartTotals();const name=String(f.get("name")||"").trim();const phone=String(f.get("phone")||"").trim();const address=String(f.get("address")||"").trim();const comment=String(f.get("comment")||"").trim();if(!name||!phone||!address){notify("Заполните имя, телефон и адрес");return}const btn=e.target.querySelector('button[type="submit"]');if(btn){btn.disabled=true;btn.textContent="Отправка…"}try{const result=await api("/api/orders",{method:"POST",body:JSON.stringify({items:cart.map(x=>({name:x.name,price:x.price,qty:x.qty,cat:x.cat})),total:t.total,payable:t.payable,redeemedPoints:t.redeemed,name,phone,address,comment})});const localOrder={date:new Date().toLocaleString("ru-RU"),items:cart.map(x=>x.name+" × "+x.qty).join(", "),total:t.total,redeemedPoints:t.redeemed,payable:t.payable,address,status:"Новый",id:result.order&&result.order.id};let orders=JSON.parse(localStorage.getItem("makoshOrders")||"[]");orders.push(localOrder);localStorage.setItem("makoshOrders",JSON.stringify(orders));cart=[];const redeem=$("redeemPoints");if(redeem)redeem.value=0;renderCart();e.target.reset();const phoneInput=e.target.querySelector('input[name="phone"]');if(phoneInput)phoneInput.value="+7";notify("Заказ №"+(result.order&&result.order.id?String(result.order.id).slice(0,8):"")+" принят! Ожидайте звонка или обновления статуса в профиле");if(user())location.hash="profile"}catch(err){notify(err.message||"Не удалось оформить заказ")}finally{if(btn){btn.disabled=false;btn.textContent="Оформить заказ на сайте →"}}};
 
 window.addEventListener("hashchange",route);renderCart();loadMenu();route();
+(function pinSupportLauncher(){
+  const pin=()=>{
+    const b=document.getElementById('supportFloat');
+    const c=document.getElementById('supportChat');
+    if(b){b.style.setProperty('position','fixed','important');b.style.setProperty('left','20px','important');b.style.setProperty('right','auto','important');b.style.setProperty('top','auto','important');b.style.setProperty('bottom','20px','important');b.style.setProperty('z-index','2147483000','important');}
+    if(c){c.style.setProperty('position','fixed','important');c.style.setProperty('left','20px','important');c.style.setProperty('right','auto','important');c.style.setProperty('top','auto','important');c.style.setProperty('bottom','100px','important');c.style.setProperty('z-index','2147482999','important');}
+  };
+  pin();window.addEventListener('load',pin);window.addEventListener('resize',pin);
+})();
 (function setupNewsToast(){const cl=$("newsToastClose");if(cl)cl.onclick=()=>{const b=$("newsToast");dismissNewsToast(b&&b.dataset.newsId)};startLiveUpdates();checkNewNews()})();
 
 </script>

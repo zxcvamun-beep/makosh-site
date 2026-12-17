@@ -6,13 +6,36 @@ const { Pool } = require("pg");
 
 const db = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL.includes("localhost") ? false : { rejectUnauthorized: false } }) : null;
 let dbReady = false;
+let persistentMenu = null;
+let persistentNews = null;
 async function initMessagingDb() {
   if (!db) return;
   await db.query(`CREATE TABLE IF NOT EXISTS makosh_notifications (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, news_id TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), read_at TIMESTAMPTZ)`);
   await db.query(`CREATE INDEX IF NOT EXISTS makosh_notifications_user_idx ON makosh_notifications(user_id, created_at DESC)`);
   await db.query(`CREATE TABLE IF NOT EXISTS makosh_messages (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_role TEXT NOT NULL, body TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), read_at TIMESTAMPTZ)`);
   await db.query(`CREATE INDEX IF NOT EXISTS makosh_messages_thread_idx ON makosh_messages(user_id, created_at ASC)`);
+  await db.query(`CREATE TABLE IF NOT EXISTS makosh_site_content (content_key TEXT PRIMARY KEY, content JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+  const menuResult = await db.query("SELECT content FROM makosh_site_content WHERE content_key='menu'");
+  if (menuResult.rows.length) persistentMenu = Array.isArray(menuResult.rows[0].content) ? menuResult.rows[0].content : [];
+  else {
+    persistentMenu = readMenu();
+    await db.query("INSERT INTO makosh_site_content(content_key,content) VALUES('menu',$1::jsonb) ON CONFLICT(content_key) DO NOTHING", [JSON.stringify(persistentMenu)]);
+  }
+  const newsResult = await db.query("SELECT content FROM makosh_site_content WHERE content_key='news'");
+  if (newsResult.rows.length) persistentNews = Array.isArray(newsResult.rows[0].content) ? newsResult.rows[0].content : [];
+  else {
+    persistentNews = readNews();
+    await db.query("INSERT INTO makosh_site_content(content_key,content) VALUES('news',$1::jsonb) ON CONFLICT(content_key) DO NOTHING", [JSON.stringify(persistentNews)]);
+  }
   dbReady = true;
+}
+async function persistSiteContent(key, value) {
+  if (db && dbReady) {
+    await db.query(
+      "INSERT INTO makosh_site_content(content_key,content,updated_at) VALUES($1,$2::jsonb,NOW()) ON CONFLICT(content_key) DO UPDATE SET content=EXCLUDED.content, updated_at=NOW()",
+      [key, JSON.stringify(value)]
+    );
+  }
 }
 function requireMessagingDb(res) { if (!db || !dbReady) { send(res, 503, { error: "Система сообщений пока не подключена. Администратору нужно добавить PostgreSQL и DATABASE_URL в Render." }); return false; } return true; }
 
@@ -74,6 +97,7 @@ function writeUsers(users) {
 }
 
 function readMenu() {
+  if (Array.isArray(persistentMenu)) return persistentMenu;
   const data = readJson(menuFile, null);
   if (Array.isArray(data)) return data;
   // seed from menu_seed.json once
@@ -88,14 +112,17 @@ function readMenu() {
   return [];
 }
 function writeMenu(menu) {
+  persistentMenu = menu;
   writeJson(menuFile, menu);
 }
 
 function readNews() {
+  if (Array.isArray(persistentNews)) return persistentNews;
   const data = readJson(newsFile, []);
   return Array.isArray(data) ? data : [];
 }
 function writeNews(news) {
+  persistentNews = news;
   writeJson(newsFile, news);
 }
 
@@ -564,6 +591,7 @@ const server = http.createServer(async (req, res) => {
         if (idx === -1) return send(res, 404, { error: "Блюдо не найдено." });
         menu[idx] = { ...menu[idx], name, desc, price, cat, img, tag };
         writeMenu(menu);
+        await persistSiteContent("menu", menu);
         return send(res, 200, { item: menu[idx] });
       }
       const item = {
@@ -577,7 +605,21 @@ const server = http.createServer(async (req, res) => {
       };
       menu.push(item);
       writeMenu(menu);
-      return send(res, 201, { item });
+      await persistSiteContent("menu", menu);
+      // Публикуем новость о новом блюде автоматически.
+      const news = readNews();
+      const newsItem = {
+        id: crypto.randomUUID(),
+        title: "Новое блюдо: " + item.name,
+        body: item.desc || ("Новинка уже появилась в меню кафе «Макошь». Цена: " + item.price + " ₽."),
+        image: item.img || null,
+        createdAt: new Date().toISOString(),
+        author: auth.sess.user.name
+      };
+      news.push(newsItem);
+      writeNews(news);
+      await persistSiteContent("news", news);
+      return send(res, 201, { item, news: newsItem });
     } catch (e) {
       console.error(e);
       return send(res, 500, { error: "Ошибка сервера." });
@@ -593,6 +635,7 @@ const server = http.createServer(async (req, res) => {
     const next = menu.filter((x) => String(x.id) !== String(id));
     if (next.length === menu.length) return send(res, 404, { error: "Блюдо не найдено." });
     writeMenu(next);
+    await persistSiteContent("menu", next);
     return send(res, 200, { ok: true });
   }
 
@@ -620,6 +663,7 @@ const server = http.createServer(async (req, res) => {
       };
       news.push(item);
       writeNews(news);
+      await persistSiteContent("news", news);
       if (db && dbReady) {
         const users = readUsers().filter(u => u.role !== "admin");
         for (const u of users) {
@@ -645,6 +689,7 @@ const server = http.createServer(async (req, res) => {
     const next = news.filter((x) => String(x.id) !== String(id));
     if (next.length === news.length) return send(res, 404, { error: "Новость не найдена." });
     writeNews(next);
+    await persistSiteContent("news", next);
     return send(res, 200, { ok: true });
   }
 
