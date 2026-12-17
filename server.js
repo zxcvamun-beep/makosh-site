@@ -569,6 +569,7 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readBody(req);
       const sess = getSessionUser(req);
+      if (!sess) return send(res, 401, { error: "Для оформления заказа зарегистрируйтесь или войдите в аккаунт." });
       const items = Array.isArray(body.items) ? body.items : [];
       if (!items.length) return send(res, 400, { error: "Корзина пуста." });
       const normalized = items.slice(0, 50).map((x) => ({
