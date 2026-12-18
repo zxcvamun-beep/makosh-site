@@ -131,7 +131,8 @@ const api = async (path, body, revision, method = body ? "POST" : "GET") => {
     headers,
     credentials: "omit",
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(100000),
+    // Вход не должен оставлять кнопку заблокированной при недоступном API.
+    signal: AbortSignal.timeout(path === "login" ? 15000 : 100000),
   }).catch(() => {
     throw Error("Сервер недоступен. Проверьте подключение.");
   });
@@ -431,12 +432,17 @@ $("#exit").onclick = async () => {
     signOut();
   }
 };
+let loginBusy = false;
 $("#auth").onsubmit = async (e) => {
   e.preventDefault();
+  if (loginBusy) return;
   const form = e.target,
     b = form.querySelector("button"),
     { login, password } = Object.fromEntries(new FormData(form));
+  loginBusy = true;
   b.disabled = true;
+  b.textContent = "Вход…";
+  b.setAttribute("aria-busy", "true");
   $("#authError").textContent = "";
   try {
     orderBell.prime();
@@ -457,7 +463,10 @@ $("#auth").onsubmit = async (e) => {
   } catch (e) {
     $("#authError").textContent = e.message;
   } finally {
+    loginBusy = false;
     b.disabled = false;
+    b.textContent = "Войти";
+    b.removeAttribute("aria-busy");
   }
 };
 let state = {};
