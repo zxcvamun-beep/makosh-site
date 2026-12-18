@@ -1605,21 +1605,59 @@ if ((renderUrl || process.env.RENDER === "true") && !connectionString)
   throw Error("Render требует DATABASE_URL для постоянного хранения данных.");
 if (production && (!process.env.ADMIN_EMAIL || (process.env.ADMIN_PASSWORD || "").length < 12))
   throw Error("Задайте ADMIN_EMAIL и ADMIN_PASSWORD от 12 символов.");
-const db = connectionString
-  ? new Pool({
-      connectionString,
-      max: 5,
-      connectionTimeoutMillis: 15000,
-      ssl:
-        process.env.PGSSL === "disable" ||
-        ["localhost", "127.0.0.1"].includes(new URL(connectionString).hostname)
-          ? false
-          : {
-              rejectUnauthorized: true,
-              ...(process.env.PG_CA ? { ca: process.env.PG_CA.replaceAll("\\n", "\n") } : {}),
-            },
-    })
-  : null;
+let postgresMode;
+function postgresOptions(value) {
+  let url;
+  try {
+    url = new URL(value.trim());
+    if (!["postgresql:", "postgres:"].includes(url.protocol) || !url.hostname) throw Error();
+  } catch {
+    throw Error("Проверьте DATABASE_URL. Нужна полная строка подключения PostgreSQL.");
+  }
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const params = url.searchParams;
+  if (params.has("host") || params.has("hostaddr") || params.has("port")) {
+    throw Error("Укажите хост и порт PostgreSQL непосредственно в DATABASE_URL после @.");
+  }
+  const local = ["127.0.0.1", "localhost", "::1"].includes(host);
+  const mode = (params.get("sslmode") || process.env.PGSSLMODE || "").toLowerCase();
+  const verify = ["verify-full","verify-ca"].includes(mode) || params.get("ssl") === "verify-full";
+  const onRender = process.env.RENDER === "true" || Boolean(renderUrl && new URL(renderUrl).hostname.endsWith(".onrender.com"));
+  const internal = onRender && /^dpg-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(host) && (!url.port || url.port === "5432");
+  const ca = process.env.PG_CA?.trim().replaceAll("\\n", "\n");
+  const usePrivateTLS = internal && !verify && !ca && !params.has("sslrootcert");
+  const plainLocal = local && !ca && !params.has("sslrootcert") &&
+    (!mode || mode === "disable") && !["true", "1", "require"].includes(params.get("ssl")) &&
+    params.get("sslnegotiation") !== "direct";
+  // Внутренний адрес Render использует самоподписанный сертификат.
+  // Режим require допускается только на Render для короткого имени dpg-… .
+  const ssl = plainLocal ? false : { minVersion:"TLSv1.2", rejectUnauthorized:!usePrivateTLS };
+  if (ssl) {
+    if (ca) ssl.ca = ca;
+    else if (params.has("sslrootcert") && params.get("sslrootcert") !== "system") {
+      ssl.ca = fs.readFileSync(params.get("sslrootcert"),"utf8");
+    }
+    if (params.has("sslcert")) ssl.cert = fs.readFileSync(params.get("sslcert"),"utf8");
+    if (params.has("sslkey")) ssl.key = fs.readFileSync(params.get("sslkey"),"utf8");
+  }
+  // Передаём поля отдельно, чтобы параметры URL не перезаписали объект ssl в pg.
+  const config = {
+    host, port: Number(url.port || 5432),
+    user: decodeURIComponent(url.username) || undefined,
+    password: decodeURIComponent(url.password) || undefined,
+    database: decodeURIComponent(url.pathname.slice(1)) || undefined,
+    max: 5, connectionTimeoutMillis: 15000,
+    ssl, enableChannelBinding: Boolean(ssl) && params.get("channel_binding") !== "disable",
+  };
+  for (const key of ["options", "application_name", "sslnegotiation", "client_encoding", "statement_timeout"]) {
+    if (params.has(key)) config[key] = params.get(key);
+  }
+  postgresMode = "Makosh cafe-tls-2 | PostgreSQL | " + (plainLocal ? "local" :
+    usePrivateTLS ? "Render internal TLS required" :
+    internal ? "Render internal TLS strict" : "external TLS strict");
+  return config;
+}
+const db = connectionString ? new Pool(postgresOptions(connectionString)) : null;
 db?.on("error", () => console.error("Потеряно подключение к PostgreSQL"));
 let dbReady = false;
 let persistentMenu = null;
@@ -2096,7 +2134,7 @@ async function route(req, res, pathname) {
   }
 
   if (req.method === "GET" && pathname === "/api/health") {
-    return send(res, 200, { ok: true, service: "makosh-auth", build: "cafe-single-1", storage: db ? "postgres" : "files" });
+    return send(res, 200, { ok: true, service: "makosh-auth", build: "cafe-tls-2", storage: db ? "postgres" : "files" });
   }
 
   // Public menu
@@ -2674,16 +2712,21 @@ loadAssets();
 initMessagingDb()
   .then(() => initialize())
   .then(async () => {
-    server.listen(port, "0.0.0.0", () =>
-      console.log(`Makosh cafe-single-1 | port ${port} | / | /admin/ | /api/health`)
-    );
+    server.listen(port, "0.0.0.0", () => {
+      if (postgresMode) console.log(postgresMode);
+      console.log(`Makosh cafe-tls-2 | port ${port} | / | /admin/ | /api/health`);
+    });
   })
   .catch((err) => {
+    if (postgresMode) console.error(postgresMode);
     console.error(
       "Ошибка запуска:",
       err.code ||
         (err.message.includes("ADMIN_") ? err.message : "Проверьте подключение к PostgreSQL и настройки.")
     );
+    if (["DEPTH_ZERO_SELF_SIGNED_CERT", "SELF_SIGNED_CERT_IN_CHAIN", "UNABLE_TO_VERIFY_LEAF_SIGNATURE","UNABLE_TO_GET_ISSUER_CERT_LOCALLY","ERR_TLS_CERT_ALTNAME_INVALID"].includes(err.code)) {
+      console.error("PostgreSQL: не удалось проверить сертификат. Проверьте адрес у провайдера и PG_CA. Не отключайте TLS глобально.");
+    }
     process.exit(1);
   });
 
