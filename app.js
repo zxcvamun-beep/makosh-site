@@ -7,7 +7,7 @@ const esc = (v) =>
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
   );
-const icon = (name) => `<svg aria-hidden="true"><use href="/icons.svg#${name}"/></svg>`;
+const icon = (name) => `<svg aria-hidden="true"><use href="./icons.svg#${name}"/></svg>`;
 const rub = (x) => Number(x).toLocaleString("ru-RU") + " ₽";
 const date = (x) =>
   x ? new Date(x).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" }) : "—";
@@ -72,12 +72,15 @@ const api = async (path, body, revision, method = body ? "POST" : "GET") => {
     headers,
     credentials: "omit",
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(32000),
+    signal: AbortSignal.timeout(100000),
   }).catch(() => {
     throw Error("Сервер недоступен. Проверьте подключение.");
   });
   const data = await response.json().catch(() => ({}));
   if (session !== token) throw Error("Сессия изменена.");
+  if (response.status === 404 && path === "login") {
+    throw Error("Адрес API не найден. Проверьте /api/health и запуск основного сервера в Render.");
+  }
   if (!response.ok) {
     if (response.status === 401 && token) signOut("Войдите снова.");
     throw Error(data.error || "Ошибка " + response.status);

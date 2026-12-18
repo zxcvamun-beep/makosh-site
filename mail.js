@@ -1,14 +1,13 @@
 const { randomUUID: id, randomBytes } = require("node:crypto");
-const path = require("node:path");
+
 const { fail, field, check, revision, customer, email } = require("./common");
 const token = () => randomBytes(32).toString("hex");
 const now = () => new Date().toISOString();
 const day = 86400000;
-module.exports = function mail({ dataDir, readJson, writeJson, readUsers, readOrders, send, origin }) {
-  const file = path.join(dataDir, "mail.json");
+module.exports = function mail({ state, readUsers, readOrders, send, origin }) {
   const enabled = Boolean(process.env.RESEND_API_KEY && process.env.MAIL_FROM && origin);
-  const load = () => readJson(file, { templates: [], subscriptions: [], campaigns: [], jobs: [] });
-  const save = (data) => writeJson(file, data);
+  const load = () => state.read("mail");
+  const save = (data) => state.write("mail", data);
   const ready = () => {
     if (!enabled) fail(503, "Почта не настроена. Проверьте переменные окружения сервера.");
   };
@@ -41,7 +40,7 @@ module.exports = function mail({ dataDir, readJson, writeJson, readUsers, readOr
       events: [],
     });
   }
-  function link(req, res, url, confirm) {
+  async function link(req, res, url, confirm) {
     const data = load(),
       key = url.searchParams.get("token");
     const s = data.subscriptions.find((s) => key && (confirm ? s.confirm : s.unsubscribe) === key);
@@ -71,10 +70,10 @@ module.exports = function mail({ dataDir, readJson, writeJson, readUsers, readOr
       s.status = "off";
       s.revokedAt = now();
     }
-    save(data);
+    await save(data);
     html(confirm ? "Подписка подтверждена." : "Вы отписались от рассылки.");
   }
-  function subscription(req, res) {
+  async function subscription(req, res) {
     if (!customer(req.actor)) fail(403, "Подписка доступна покупателям.");
     const data = load(),
       userId = req.actor.id;
@@ -86,7 +85,7 @@ module.exports = function mail({ dataDir, readJson, writeJson, readUsers, readOr
       if (old) {
         old.status = "off";
         old.revokedAt = now();
-        save(data);
+        await save(data);
       }
       return send(res, 200, { status: "off" });
     }
@@ -111,10 +110,10 @@ module.exports = function mail({ dataDir, readJson, writeJson, readUsers, readOr
     };
     data.subscriptions.push(s);
     enqueue(data, s);
-    save(data);
+    await save(data);
     send(res, 202, { status: "pending" });
   }
-  function admin(req, res, route) {
+  async function admin(req, res, route) {
     const data = load(),
       b = req.body,
       rev = revision(data.templates);
@@ -141,7 +140,7 @@ module.exports = function mail({ dataDir, readJson, writeJson, readUsers, readOr
       for (const j of data.jobs)
         if (j.campaignId === cancel[1] && j.state === "queued")
           record(j, "cancelled", "Отменено сотрудником");
-      save(data);
+      await save(data);
       return send(res, 200, { ok: true });
     }
     check(req, rev);
@@ -156,14 +155,14 @@ module.exports = function mail({ dataDir, readJson, writeJson, readUsers, readOr
       if (b.id && index < 0) fail(404, "Нет шаблона.");
       if (index < 0) data.templates.unshift(item);
       else data.templates[index] = item;
-      save(data);
+      await save(data);
       return send(res, b.id ? 200 : 201, { item });
     }
     if (req.method === "DELETE" && /^templates\/[^/]+$/.test(route)) {
       const index = data.templates.findIndex((t) => t.id === route.split("/")[1]);
       if (index < 0) fail(404, "Нет шаблона.");
       data.templates.splice(index, 1);
-      save(data);
+      await save(data);
       return send(res, 200, { ok: true });
     }
     if (req.method === "POST" && route === "campaigns") {
@@ -190,7 +189,7 @@ module.exports = function mail({ dataDir, readJson, writeJson, readUsers, readOr
       };
       data.campaigns.unshift(campaign);
       for (const s of list) enqueue(data, s, campaign);
-      save(data);
+      await save(data);
       return send(res, 202, { id: campaign.id, count: list.length });
     }
     fail(404, "Маршрут не найден.");
@@ -200,51 +199,67 @@ module.exports = function mail({ dataDir, readJson, writeJson, readUsers, readOr
     job.updatedAt = now();
     job.events.push({ time: job.updatedAt, message });
   }
+  // Изменения подписки и статуса отправки пишутся по очереди. Сетевой вызов не держит очередь.
+  let pending = Promise.resolve();
+  function serial(fn) {
+    const work = pending.then(fn);
+    pending = work.catch(() => {});
+    return work;
+  }
+  const serialized =
+    (fn) =>
+    (...args) =>
+      serial(() => fn(...args));
   let busy = false;
   async function tick() {
     if (!enabled || busy) return;
     busy = true;
     try {
-      let data = load();
-      const job = data.jobs.find(
-        (j) => j.state === "sending" || (j.state === "queued" && j.due <= Date.now())
-      );
-      if (!job) return;
-      const sub = data.subscriptions.find((s) => s.id === job.subId);
-      const user = readUsers().find((u) => u.id === sub?.userId);
-      const campaign = data.campaigns.find((c) => c.id === job.campaignId);
-      if (
-        !user ||
-        user.banned ||
-        !customer(user) ||
-        !sub ||
-        (campaign ? sub.status !== "active" : sub.status !== "pending" || Date.now() - sub.requested > day)
-      ) {
-        record(job, "skipped", "Получатель недоступен или нет согласия");
-        return save(data);
-      }
-      if (job.tries >= 4 || (job.first && Date.now() - job.first >= 23 * 3600000)) {
-        record(job, "failed", "Лимит повторов. Проверьте статус у провайдера.");
-        return save(data);
-      }
-      const url =
-        origin +
-        "/api/subscription/" +
-        (campaign ? "unsubscribe?token=" + sub.unsubscribe : "confirm?token=" + sub.confirm);
-      const payload = {
-        from: process.env.MAIL_FROM,
-        to: [sub.email],
-        subject: campaign?.subject || "Макошь · подтверждение подписки",
-        text: campaign
-          ? campaign.body + "\n\nОтписаться от рассылки: " + url
-          : "Подтвердите подписку на новости кафе «Макошь» в течение суток:\n" +
-            url +
-            "\nЕсли вы не запрашивали подписку, проигнорируйте письмо.",
-      };
-      job.tries++;
-      job.first ??= Date.now();
-      record(job, "sending", "Попытка " + job.tries);
-      save(data);
+      const delivery = await serial(async () => {
+        const data = load();
+        const job = data.jobs.find(
+          (j) => j.state === "sending" || (j.state === "queued" && j.due <= Date.now())
+        );
+        if (!job) return;
+        const sub = data.subscriptions.find((s) => s.id === job.subId);
+        const user = readUsers().find((u) => u.id === sub?.userId);
+        const campaign = data.campaigns.find((c) => c.id === job.campaignId);
+        if (
+          !user ||
+          user.banned ||
+          !customer(user) ||
+          !sub ||
+          (campaign ? sub.status !== "active" : sub.status !== "pending" || Date.now() - sub.requested > day)
+        ) {
+          record(job, "skipped", "Получатель недоступен или нет согласия");
+          return await save(data);
+        }
+        if (job.tries >= 4 || (job.first && Date.now() - job.first >= 23 * 3600000)) {
+          record(job, "failed", "Лимит повторов. Проверьте статус у провайдера.");
+          return await save(data);
+        }
+        const url =
+          origin +
+          "/api/subscription/" +
+          (campaign ? "unsubscribe?token=" + sub.unsubscribe : "confirm?token=" + sub.confirm);
+        const payload = {
+          from: process.env.MAIL_FROM,
+          to: [sub.email],
+          subject: campaign?.subject || "Макошь · подтверждение подписки",
+          text: campaign
+            ? campaign.body + "\n\nОтписаться от рассылки: " + url
+            : "Подтвердите подписку на новости кафе «Макошь» в течение суток:\n" +
+              url +
+              "\nЕсли вы не запрашивали подписку, проигнорируйте письмо.",
+        };
+        job.tries++;
+        job.first ??= Date.now();
+        record(job, "sending", "Попытка " + job.tries);
+        await save(data);
+        return { job, payload };
+      });
+      if (!delivery) return;
+      const { job, payload } = delivery;
       let status = 0,
         providerId;
       try {
@@ -263,18 +278,20 @@ module.exports = function mail({ dataDir, readJson, writeJson, readUsers, readOr
         if (response.ok) providerId = (await response.json()).id;
       } catch {}
       // Перечитать изменения подписок и отмен, сделанные во время сетевого запроса.
-      data = load();
-      const current = data.jobs.find((j) => j.id === job.id);
-      if (providerId) {
-        current.providerId = providerId;
-        record(current, "accepted", "Принято провайдером");
-      } else {
-        const retry =
-          (!status || [408, 429].includes(status) || status >= 500 || status < 300) && current.tries < 4;
-        current.due = retry ? Date.now() + [0, 10000, 60000, 300000][current.tries] : 0;
-        record(current, retry ? "queued" : "failed", status ? "HTTP " + status : "Сетевая ошибка");
-      }
-      save(data);
+      await serial(async () => {
+        const data = load();
+        const current = data.jobs.find((j) => j.id === job.id);
+        if (providerId) {
+          current.providerId = providerId;
+          record(current, "accepted", "Принято провайдером");
+        } else {
+          const retry =
+            (!status || [408, 429].includes(status) || status >= 500 || status < 300) && current.tries < 4;
+          current.due = retry ? Date.now() + [0, 10000, 60000, 300000][current.tries] : 0;
+          record(current, retry ? "queued" : "failed", status ? "HTTP " + status : "Сетевая ошибка");
+        }
+        await save(data);
+      });
     } finally {
       busy = false;
     }
@@ -284,5 +301,10 @@ module.exports = function mail({ dataDir, readJson, writeJson, readUsers, readOr
       () => tick().catch(() => console.error("Не удалось обработать почтовую очередь")),
       1000
     ).unref();
-  return { admin, subscription, link, enabled };
+  return {
+    admin: serialized(admin),
+    subscription: serialized(subscription),
+    link: serialized(link),
+    enabled,
+  };
 };

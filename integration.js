@@ -34,7 +34,16 @@ async function start(t, mode) {
     SITE_ORIGIN: address,
     ADMIN_ORIGIN: origin,
   };
-  if (mode === "pg") {
+  if (mode === "render") {
+    delete env.SITE_ORIGIN;
+    delete env.ADMIN_ORIGIN;
+    env.RENDER_EXTERNAL_URL = "https://test-makosh.example";
+    env.NODE_ENV = "production";
+    env.RENDER = "true";
+    env.RESEND_API_KEY = random();
+    env.MAIL_FROM = email;
+  }
+  if (mode === "pg" || mode === "render") {
     const { Client } = require("pg");
     const client = new Client({ connectionString: pg });
     await client.connect();
@@ -98,13 +107,16 @@ async function start(t, mode) {
       const done = once(first, "exit");
       first.kill();
       await done;
+      if (mode === "render" || mode === "pg") {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
       await startServer();
     },
   };
 }
-function client(token) {
+function client(token, host = origin) {
   return async (route, body, status = 200, rev, method = body ? "POST" : "GET") => {
-    const headers = { "Content-Type": "application/json", Origin: origin };
+    const headers = { "Content-Type": "application/json", Origin: host };
     if (token) headers.Authorization = "Bearer " + token;
     if (rev) headers["If-Match"] = '"' + rev + '"';
     const response = await fetch(address + "/api/" + route, {
@@ -127,7 +139,9 @@ test("Защита файлов, CORS, роли, отзыв сессии, ауд
   for (const file of [
     "data/users.json",
     ".env",
-    "admin/app.js",
+    "admin/server.js",
+    "admin/.env",
+    "admin/build.js",
     "server.js",
     "env.example",
     "package.json",
@@ -235,6 +249,9 @@ async function content(t, mode) {
   await restart();
   await a("admin/orders", null, 401);
   a = await login();
+  assert.equal((await guest("site")).notice, "Перерыв");
+  assert.equal((await a("admin/orders")).orders[0].status, "cancelled");
+  assert((await a("admin/audit")).items.some((x) => x.action === "/api/admin/settings"));
   assert.equal((await guest("news")).items[0].id, n.id);
   assert.equal((await guest("menu")).items.find((x) => x.id === item.id).cat, "Первое");
   await a("admin/menu/" + item.id, null, 200, await rev(a), "DELETE");
@@ -305,3 +322,51 @@ test("Совместимость встроенной панели и парал
   await old("logout", {});
   await old("admin/orders", null, 401);
 });
+
+test(
+  "Render Free, автоматический домен и восстановление почты после потери диска",
+  { skip: !pg },
+  async (t) => {
+    const { restart, dir } = await start(t, "render");
+    const host = "https://test-makosh.example";
+    const call = client(null, host);
+    assert.equal((await call("health")).storage, "postgres");
+    const page = await fetch(address + "/admin");
+    assert.equal(page.url, address + "/admin/");
+    assert((await page.text()).includes("./app.js"));
+    assert.equal(
+      await (await fetch(address + "/admin/config.js")).text(),
+      "window.API=" + JSON.stringify(host)
+    );
+    assert.equal((await fetch(address + "/admin/icons.svg")).status, 200);
+    assert.equal((await fetch(address + "/uds-01.webp")).status, 200);
+    const credentials = { email, password, staff: true };
+    const auth = await call("login", credentials);
+    assert.equal(auth.user.panelUrl, host + "/admin/");
+    let a = client(auth.token, host);
+    const u = client(
+      (await call("register", { name: "Тест", phone: "79001234567", password }, 201)).token,
+      host
+    );
+    const template = await a(
+      "admin/templates",
+      { subject: "Тест", body: "Проверка" },
+      201,
+      await rev(a, "mail")
+    );
+    await u("subscription", { email: "customer@example.org", consent: true }, 202);
+    const msg = await waitFor(() => JSON.parse(fs.readFileSync(path.join(dir, "out.jsonl"), "utf8").trim()));
+    const link = msg.text.match(/https:\S+/)[0];
+    assert(link.startsWith(host + "/api/subscription/confirm"));
+    assert.equal((await fetch(address + link.slice(host.length), { method: "POST" })).status, 200);
+    await a("admin/campaigns", { templateId: template.item.id, segment: "all" }, 202, await rev(a, "mail"));
+    await waitFor(async () => (await a("admin/mail")).campaigns[0].logs[0].state === "accepted");
+    await restart();
+    a = client((await call("login", credentials)).token, host);
+    const queue = await a("admin/mail");
+    assert.equal(queue.templates[0].id, template.item.id);
+    assert.equal(queue.campaigns[0].logs[0].state, "accepted");
+    assert.equal(queue.segments.all, 1);
+    assert.equal((await u("subscription")).status, "active");
+  }
+);

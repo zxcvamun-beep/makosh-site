@@ -1,38 +1,20 @@
 services:
   - type: web
-    name: makosh-site
+    name: makosh-cafe
     runtime: node
-    plan: starter
+    plan: free
+    region: frankfurt
     buildCommand: npm ci
-    startCommand: npm start
+    startCommand: node start-cafe.js
     healthCheckPath: /api/health
-    disk:
-      name: makosh-users
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: NODE_ENV
         value: production
-      - key: DATA_DIR
-        value: /var/data
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATABASE_URL
+        sync: false
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD
-        sync: false
-      - key: SITE_ORIGIN
-        sync: false
-      - key: ADMIN_ORIGIN
-        sync: false
-  - type: web
-    name: makosh-admin
-    runtime: node
-    plan: starter
-    rootDir: admin
-    buildCommand: node --check app.js
-    startCommand: npm start
-    healthCheckPath: /
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: API_ORIGIN
         sync: false

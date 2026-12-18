@@ -1,10 +1,15 @@
 {
-  "name": "makosh-admin",
+  "name": "makosh-restaurant-site",
+  "version": "1.2.0",
   "private": true,
   "engines": {
-    "node": ">=18"
+    "node": "24.x"
   },
   "scripts": {
-    "start": "node server.js"
+    "start": "node start-cafe.js",
+    "test": "node --test test/integration.js"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
   }
 }

@@ -1,0 +1,93 @@
+const path = require("node:path");
+const fs = require("node:fs");
+const { fail } = require("./common");
+
+// В режиме PG временный диск может быть пустым после каждого запуска.
+module.exports = async function createState({ db, dataDir, readJson, writeJson }) {
+  const defaults = {
+    orders: [],
+    settings: { notice: "", acceptOrders: true },
+    mail: { templates: [], subscriptions: [], campaigns: [], jobs: [] },
+  };
+  const file = (key) => path.join(dataDir, key + ".json");
+  const journal = path.join(dataDir, "audit.jsonl");
+  const cache = new Map();
+  const versions = new WeakMap();
+  const legacyAudit = () =>
+    fs.existsSync(journal)
+      ? fs
+          .readFileSync(journal, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => JSON.parse(line))
+      : [];
+  if (db) {
+    await db.query(
+      "CREATE TABLE IF NOT EXISTS makosh_state (key TEXT PRIMARY KEY, payload JSONB NOT NULL, version BIGINT NOT NULL DEFAULT 0)"
+    );
+    await db.query(
+      "CREATE TABLE IF NOT EXISTS makosh_audit (seq BIGSERIAL PRIMARY KEY, event JSONB NOT NULL)"
+    );
+    for (const [key, fallback] of Object.entries(defaults)) {
+      const current = await db.query("SELECT payload,version FROM makosh_state WHERE key=$1", [key]);
+      if (current.rowCount) cache.set(key, current.rows[0]);
+      else {
+        const seed = readJson(file(key), fallback);
+        await db.query("INSERT INTO makosh_state(key,payload) VALUES ($1,$2::jsonb) ON CONFLICT DO NOTHING", [
+          key,
+          JSON.stringify(seed),
+        ]);
+        await refresh(key);
+      }
+    }
+    if (fs.existsSync(journal)) {
+      await db.query(
+        "INSERT INTO makosh_audit(event) SELECT value FROM jsonb_array_elements($1::jsonb) WHERE NOT EXISTS (SELECT 1 FROM makosh_audit)",
+        [JSON.stringify(legacyAudit())]
+      );
+    }
+  }
+  async function refresh(key) {
+    const row = (await db.query("SELECT payload,version FROM makosh_state WHERE key=$1", [key])).rows[0];
+    if (!row) throw Error("Отсутствует запись " + key);
+    cache.set(key, row);
+  }
+  function read(key) {
+    if (!db) return readJson(file(key), structuredClone(defaults[key]));
+    const row = cache.get(key);
+    const copy = structuredClone(row.payload);
+    versions.set(copy, row.version);
+    return copy;
+  }
+  async function write(key, data) {
+    if (!db) return writeJson(file(key), data);
+    const version = versions.get(data) ?? cache.get(key).version;
+    const updated = await db.query(
+      "UPDATE makosh_state SET payload=$1::jsonb,version=version+1 WHERE key=$2 AND version=$3 RETURNING version",
+      [JSON.stringify(data), key, version]
+    );
+    if (!updated.rowCount) {
+      await refresh(key);
+      fail(409, "Данные уже изменены. Повторите действие.");
+    }
+    cache.set(key, { payload: structuredClone(data), version: updated.rows[0].version });
+    versions.set(data, updated.rows[0].version);
+  }
+  let pending = Promise.resolve();
+  function audit(event) {
+    pending = pending
+      .then(async () => {
+        if (db) await db.query("INSERT INTO makosh_audit(event) VALUES ($1::jsonb)", [JSON.stringify(event)]);
+        else fs.appendFileSync(journal, JSON.stringify(event) + "\n", { mode: 0o600 });
+      })
+      .catch(() => console.error("Не удалось записать аудит"));
+  }
+  async function history() {
+    await pending;
+    if (!db) return legacyAudit().slice(-300).reverse();
+    return (await db.query("SELECT event FROM makosh_audit ORDER BY seq DESC LIMIT 300")).rows.map(
+      (row) => row.event
+    );
+  }
+  return { read, write, audit, history };
+};

@@ -1,5 +1,3 @@
-const fs = require("node:fs");
-const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { fail, field, check, revision, email } = require("./common");
 const operator = (user) => ["admin", "operator"].includes(user.role);
@@ -28,9 +26,7 @@ function cors(req, res, site, panel) {
 }
 module.exports = { staff, operator, limit, cors, create };
 function create({
-  dataDir,
-  readJson,
-  writeJson,
+  state,
   readUsers,
   writeUsers,
   readSessions,
@@ -43,9 +39,7 @@ function create({
   site,
   panel,
 }) {
-  const settings = path.join(dataDir, "settings.json"),
-    auditFile = path.join(dataDir, "audit.jsonl");
-  const config = () => readJson(settings, { notice: "", acceptOrders: true });
+  const config = () => state.read("settings");
   function audit(req, res, action) {
     res.once("finish", () => {
       const event = {
@@ -57,11 +51,7 @@ function create({
         target: fieldTarget(req),
         status: res.statusCode,
       };
-      try {
-        fs.appendFileSync(auditFile, JSON.stringify(event) + "\n", { mode: 0o600 });
-      } catch {
-        console.error("Не удалось записать аудит");
-      }
+      state.audit(event);
     });
   }
   function fieldTarget(req) {
@@ -84,15 +74,7 @@ function create({
   async function handle(req, res, route) {
     const b = req.body;
     if (route === "audit" && req.method === "GET") {
-      const lines = fs.existsSync(auditFile)
-        ? fs.readFileSync(auditFile, "utf8").trim().split("\n").filter(Boolean)
-        : [];
-      return send(res, 200, {
-        items: lines
-          .slice(-300)
-          .reverse()
-          .map((line) => JSON.parse(line)),
-      });
+      return send(res, 200, { items: await state.history() });
     }
     if (route === "settings") {
       const current = config(),
@@ -112,7 +94,7 @@ function create({
       if (req.method === "POST") {
         check(req, rev);
         if (typeof b.acceptOrders !== "boolean") fail(400, "Укажите режим заказов.");
-        writeJson(settings, { notice: field(b.notice, 300), acceptOrders: b.acceptOrders });
+        await state.write("settings", { notice: field(b.notice, 300), acceptOrders: b.acceptOrders });
         return send(res, 200, { ok: true });
       }
     }
