@@ -662,11 +662,16 @@ async function route(req, res, pathname) {
     if (pathname === "/api/login" && req.body.staff === true) control.audit(req, res, pathname);
     try {
       const body = await readBody(req);
-      const rawPhone = String(body.phone || "").trim();
+      // Поддерживаем текущую форму и старые версии админки, которые
+      // отправляли единое поле login.
+      const submittedLogin = String(body.login || "").trim();
+      const submittedEmail = String(body.email || "").trim() ||
+        (submittedLogin.includes("@") ? submittedLogin : "");
+      const submittedPhone = String(body.phone || "").trim() ||
+        (!submittedLogin.includes("@") ? submittedLogin : "");
+      const rawPhone = submittedPhone;
       const phone = normalizePhone(rawPhone);
-      const legacyEmail = String(body.email || "")
-        .trim()
-        .toLowerCase();
+      const legacyEmail = submittedEmail.toLowerCase();
       const password = String(body.password || "");
       if (pathname === "/api/register" && !phone)
         return send(res, 400, { error: "Укажите корректный номер телефона." });
