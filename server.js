@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { Pool } = require("pg");
+const ai = require("./ai");
 
 const db = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL.includes("localhost") ? false : { rejectUnauthorized: false } }) : null;
 let dbReady = false;
@@ -564,6 +565,22 @@ const server = http.createServer(async (req, res) => {
     if (sess.user.role !== "admin") return { error: 403, msg: "Недостаточно прав." };
     return { sess };
   };
+
+  // AI helpers: optional service, isolated errors never affect core site features.
+  if (req.method === "POST" && (pathname === "/api/admin/ai/news-review" || pathname === "/api/admin/ai/menu-description")) {
+    const auth = requireAdmin();
+    if (auth.error) return send(res, auth.error, { error: auth.msg });
+    try {
+      const body = await readBody(req);
+      const result = pathname.endsWith("news-review")
+        ? await ai.reviewNews(body.text)
+        : await ai.describeDish(body);
+      return send(res, 200, { result });
+    } catch (error) {
+      console.error("AI helper error:", error.message);
+      return send(res, 503, { error: error.name === "AbortError" ? "ИИ не ответил вовремя. Попробуйте позже." : (error.message || "ИИ временно недоступен.") });
+    }
+  }
 
   // List users with order stats
   if (req.method === "GET" && pathname === "/api/admin/users") {
