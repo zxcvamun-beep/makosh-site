@@ -9,7 +9,18 @@ const { fail, customer, email } = require("./common");
 const { cors, limit, staff, operator } = require("./control");
 const renderUrl = process.env.RENDER_EXTERNAL_URL;
 const production = process.env.NODE_ENV === "production" || Boolean(renderUrl);
-const servePanel = require("./admin/server");
+let servePanel;
+try {
+  servePanel = require("./admin/server");
+} catch (error) {
+  // Сайт и API могут запуститься при неполном архиве. Админка потребует
+  // повторного деплоя папки admin, вместо аварийного рестарта всего сервиса.
+  console.error("Админ-панель не найдена. Добавьте папку admin в корень проекта.");
+  servePanel = (_req, res) => {
+    res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+    res.end("Админ-панель не установлена. Добавьте папку admin в корень проекта.");
+  };
+}
 const port = Number(process.env.PORT) || 3000;
 function origin(value) {
   const url = new URL(value);
