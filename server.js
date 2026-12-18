@@ -40,17 +40,21 @@ if ((renderUrl || process.env.RENDER === "true") && !connectionString)
   throw Error("Render требует DATABASE_URL для постоянного хранения данных.");
 if (production && (!process.env.ADMIN_EMAIL || (process.env.ADMIN_PASSWORD || "").length < 12))
   throw Error("Задайте ADMIN_EMAIL и ADMIN_PASSWORD от 12 символов.");
+const databaseHost = connectionString ? new URL(connectionString).hostname : "";
+// Для удалённой PostgreSQL проверка сертификата включена по умолчанию.
+// Для базы с самоподписанным сертификатом задайте PGSSL=allow явно
+// или передайте корневой сертификат через PG_CA.
+const pgSSL = process.env.PGSSL || "verify";
 const db = connectionString
   ? new Pool({
       connectionString,
       max: 5,
       connectionTimeoutMillis: 15000,
       ssl:
-        process.env.PGSSL === "disable" ||
-        ["localhost", "127.0.0.1"].includes(new URL(connectionString).hostname)
+        pgSSL === "disable" || ["localhost", "127.0.0.1"].includes(databaseHost)
           ? false
           : {
-              rejectUnauthorized: true,
+              rejectUnauthorized: pgSSL === "verify",
               ...(process.env.PG_CA ? { ca: process.env.PG_CA.replaceAll("\\n", "\n") } : {}),
             },
     })
@@ -1236,8 +1240,10 @@ initMessagingDb()
   .catch((err) => {
     console.error(
       "Ошибка запуска:",
-      err.code ||
-        (err.message.includes("ADMIN_") ? err.message : "Проверьте подключение к PostgreSQL и настройки.")
+      err.code === "DEPTH_ZERO_SELF_SIGNED_CERT"
+        ? "PostgreSQL использует самоподписанный сертификат. Задайте PG_CA или явно PGSSL=allow."
+        : err.code ||
+          (err.message.includes("ADMIN_") ? err.message : "Проверьте подключение к PostgreSQL и настройки.")
     );
     process.exit(1);
   });
