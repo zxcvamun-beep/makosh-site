@@ -1,8 +1,32 @@
-const local = require("./ai-service/provider");
+// ИИ является необязательной функцией. Не прерываем запуск сайта, если
+// отдельный провайдер не попал в старую сборку или архив был распакован
+// с неверным корнем проекта.
+let local;
+function localProvider() {
+  if (local) return local;
+  try {
+    local = require("./ai-service/provider");
+  } catch (_) {
+    try {
+      // Совместимость со старыми архивами, где provider.js лежал в корне.
+      local = require("./provider");
+    } catch (error) {
+      local = {
+        reviewNews: async () => {
+          throw new Error("ИИ недоступен: отсутствует ai-service/provider.js");
+        },
+        describeDish: async () => {
+          throw new Error("ИИ недоступен: отсутствует ai-service/provider.js");
+        },
+      };
+    }
+  }
+  return local;
+}
 async function ask(method, data) {
   const url = process.env.AI_SERVICE_URL;
   let result;
-  if (!url) result = await local[method](data);
+  if (!url) result = await localProvider()[method](data);
   else {
     if (!process.env.AI_SERVICE_TOKEN) throw Error("Missing service credential");
     const response = await fetch(new URL("/" + method, url), {
