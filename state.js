@@ -6,7 +6,27 @@ const { fail } = require("./common");
 module.exports = async function createState({ db, dataDir, readJson, writeJson }) {
   const defaults = {
     orders: [],
-    settings: { notice: "", acceptOrders: true },
+    settings: {
+      notice: "",
+      acceptOrders: true,
+      // Контент витрины хранится как часть настроек, поэтому одинаково
+      // работает с PostgreSQL и с файловым хранилищем DATA_DIR.
+      content: {
+        heroEyebrow: "Вкусно в Зернограде · с заботой о гостях",
+        heroTitle: "Макошь",
+        heroDescription:
+          "Пицца, стрит-фуд, WOK и любимые блюда на каждый день. Заходите к нам или заказывайте с доставкой — вкусный повод собраться вместе всегда найдётся.",
+        heroImage: "assets/hero.jpg",
+        loyaltyTitle: "Условия бонусной программы",
+        loyaltyDescription:
+          "1 балл = 1 ₽. Баллами можно оплатить до 30% стоимости блюд. Напитки не участвуют в бонусной программе.",
+        loyaltyImage: "assets/story.jpg",
+        contactAddress: "г. Зерноград, ул. Карла Маркса, 21",
+        contactPhone: "+7 (999) 694-83-88",
+        contactHours: "Ежедневно · 10:00–22:00",
+        bookingHint: "Для подтверждения позвоните по номеру +7 999 694-83-88.",
+      },
+    },
     mail: { templates: [], subscriptions: [], campaigns: [], jobs: [] },
   };
   const file = (key) => path.join(dataDir, key + ".json");

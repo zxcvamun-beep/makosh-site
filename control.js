@@ -39,7 +39,55 @@ function create({
   site,
   panel,
 }) {
-  const config = () => state.read("settings");
+  const rawConfig = () => state.read("settings");
+  const contentDefaults = {
+    heroEyebrow: "Вкусно в Зернограде · с заботой о гостях",
+    heroTitle: "Макошь",
+    heroDescription: "Пицца, стрит-фуд, WOK и любимые блюда на каждый день.",
+    heroImage: "assets/hero.jpg",
+    loyaltyTitle: "Условия бонусной программы",
+    loyaltyDescription: "1 балл = 1 ₽. Баллами можно оплатить до 30% стоимости блюд.",
+    loyaltyImage: "assets/story.jpg",
+    contactAddress: "г. Зерноград, ул. Карла Маркса, 21",
+    contactPhone: "+7 (999) 694-83-88",
+    contactHours: "Ежедневно · 10:00–22:00",
+    bookingHint: "Для подтверждения позвоните по номеру +7 999 694-83-88.",
+  };
+  const contentField = (value, max = 5000) => field(value, max);
+  const contentImage = (value) => {
+    const image = contentField(value, 5700000);
+    if (!image) return "";
+    if (/^data:image\/(?:jpeg|png|gif|webp);base64,[A-Za-z0-9+/]+=*$/.test(image)) return image;
+    if (
+      image.length <= 2048 &&
+      ((/^(?:\/?assets\/|\/?uds-)[\w./-]+\.(jpg|jpeg|webp|png|gif)$/i.test(image) && !image.includes("..")) ||
+        /^https:\/\/[^<>"'\s]+$/i.test(image))
+    )
+      return image;
+    fail(400, "Изображение должно быть JPEG, PNG, GIF или WebP.");
+  };
+  function normalizeContent(value, previous = {}) {
+    const raw = value && typeof value === "object" ? value : {};
+    return {
+      ...contentDefaults,
+      ...previous,
+      heroEyebrow: contentField(raw.heroEyebrow ?? previous.heroEyebrow, 160),
+      heroTitle: contentField(raw.heroTitle ?? previous.heroTitle, 160),
+      heroDescription: contentField(raw.heroDescription ?? previous.heroDescription, 1200),
+      heroImage: contentImage(raw.heroImage ?? previous.heroImage),
+      loyaltyTitle: contentField(raw.loyaltyTitle ?? previous.loyaltyTitle, 200),
+      loyaltyDescription: contentField(raw.loyaltyDescription ?? previous.loyaltyDescription, 1600),
+      loyaltyImage: contentImage(raw.loyaltyImage ?? previous.loyaltyImage),
+      contactAddress: contentField(raw.contactAddress ?? previous.contactAddress, 300),
+      contactPhone: contentField(raw.contactPhone ?? previous.contactPhone, 80),
+      contactHours: contentField(raw.contactHours ?? previous.contactHours, 120),
+      bookingHint: contentField(raw.bookingHint ?? previous.bookingHint, 300),
+    };
+  }
+  const config = () => {
+    const current = rawConfig();
+    return { ...current, content: normalizeContent(current.content || {}, current.content || {}) };
+  };
   function audit(req, res, action) {
     res.once("finish", () => {
       const event = {
@@ -77,8 +125,8 @@ function create({
       return send(res, 200, { items: await state.history() });
     }
     if (route === "settings") {
-      const current = config(),
-        rev = revision(current);
+      const current = config();
+      const rev = revision(current);
       if (req.method === "GET")
         return send(res, 200, {
           ...current,
@@ -94,7 +142,12 @@ function create({
       if (req.method === "POST") {
         check(req, rev);
         if (typeof b.acceptOrders !== "boolean") fail(400, "Укажите режим заказов.");
-        await state.write("settings", { notice: field(b.notice, 300), acceptOrders: b.acceptOrders });
+        const previous = current.content || {};
+        await state.write("settings", {
+          notice: field(b.notice, 300),
+          acceptOrders: b.acceptOrders,
+          content: normalizeContent(b.content, previous),
+        });
         return send(res, 200, { ok: true });
       }
     }

@@ -398,6 +398,82 @@ function siteOrderStats(orders) {
   return { purchases, returns, turnover, returnedSum, netRevenue: turnover, orderCount: orders.length };
 }
 
+// Периоды считаются по календарю UTC. Это делает отчёты стабильными при
+// запуске приложения в разных часовых поясах и не меняет исторические суммы.
+function periodWindow(period = "month", now = new Date()) {
+  const end = new Date(now);
+  const start = new Date(end);
+  if (period === "day") start.setUTCHours(0, 0, 0, 0);
+  else if (period === "week") {
+    start.setUTCHours(0, 0, 0, 0);
+    const weekday = start.getUTCDay() || 7;
+    start.setUTCDate(start.getUTCDate() - weekday + 1);
+  } else if (period === "halfyear") {
+    start.setUTCHours(0, 0, 0, 0);
+    start.setUTCDate(1);
+    start.setUTCMonth(start.getUTCMonth() - 5);
+  } else if (period === "year") {
+    start.setUTCHours(0, 0, 0, 0);
+    start.setUTCMonth(0, 1);
+  } else {
+    start.setUTCHours(0, 0, 0, 0);
+    start.setUTCDate(1);
+  }
+  return { period, from: start, to: end };
+}
+function periodOrders(orders, period) {
+  const window = periodWindow(period);
+  const list = orders.filter((o) => {
+    const created = new Date(o.createdAt || 0);
+    return Number.isFinite(created.getTime()) && created >= window.from && created <= window.to;
+  });
+  const byStatus = {};
+  for (const o of list) {
+    const status = normalizeOrderStatus(o.status);
+    const bucket = byStatus[status] || { count: 0, amount: 0 };
+    bucket.count += 1;
+    bucket.amount += Number(o.payable) || 0;
+    byStatus[status] = bucket;
+  }
+  const site = siteOrderStats(list);
+  return {
+    period,
+    from: window.from.toISOString(),
+    to: window.to.toISOString(),
+    orders: list,
+    site,
+    byStatus,
+  };
+}
+function userProfile(user, orders) {
+  const all = orders
+    .filter((o) => (o.userId && String(o.userId) === String(user.id)) || (o.userEmail && user.email && String(o.userEmail).toLowerCase() === String(user.email).toLowerCase()))
+    .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  const turnover = (period) => periodOrders(all, period).site.turnover;
+  return {
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email || null,
+      phone: user.phone || null,
+      points: user.points || 0,
+      createdAt: user.createdAt || null,
+    },
+    turnover: { day: turnover("day"), week: turnover("week"), month: turnover("month") },
+    orders: all.map((o) => ({
+      id: o.id,
+      createdAt: o.createdAt,
+      payable: Number(o.payable) || 0,
+      total: Number(o.total) || 0,
+      redeemedPoints: Number(o.redeemedPoints) || 0,
+      status: normalizeOrderStatus(o.status),
+      items: o.itemsLabel || "",
+      phone: o.phone || null,
+      address: o.address || null,
+    })),
+  };
+}
+
 let catalog, mail, control;
 async function initialize() {
   ensureDir();
@@ -489,7 +565,7 @@ const server = http.createServer(async (req, res) => {
     }
     await route(req, res, pathname);
   } catch (e) {
-    if (!e.status) console.error("Ошибка обработки", e.code || e.name);
+    if (!e.status) console.error("Ошибка обработки", e.stack || e.code || e.name);
     if (!res.headersSent)
       send(res, e.status || 500, { error: e.status ? e.message : "Не удалось обработать запрос." });
     else res.end();
@@ -498,7 +574,14 @@ const server = http.createServer(async (req, res) => {
 async function route(req, res, pathname) {
   const method = req.method;
   if (pathname === "/api/site" && method === "GET")
-    return send(res, 200, { ...control.config(), mailEnabled: mail.enabled, ...catalog.versions() });
+    return send(res, 200, {
+      ...control.config(),
+      siteContent: control.config().content || {},
+      mailEnabled: mail.enabled,
+      ...catalog.versions(),
+    });
+  if (pathname === "/api/site-content" && method === "GET")
+    return send(res, 200, { content: control.config().content || {} });
   if (
     pathname.startsWith("/api/admin/") ||
     pathname === "/api/messages" ||
@@ -516,7 +599,7 @@ async function route(req, res, pathname) {
         sess.user.role === "admin" ||
         (sess.user.role === "editor" && (content || route.startsWith("ai/"))) ||
         (sess.user.role === "operator" &&
-          (["orders", "orders/status", "users"].includes(route) ||
+          (["orders", "orders/status", "users"].includes(route) || /^users\//.test(route) ||
             (route === "conversations" && method === "GET")));
       if (!allowed) fail(403, "Недостаточно прав.");
       if (content) return catalog.handle(req, res, content[1], content[2]);
@@ -814,6 +897,14 @@ async function route(req, res, pathname) {
   }
 
   // List users with order stats
+  if (req.method === "GET" && pathname.startsWith("/api/admin/users/")) {
+    const auth = requireStaff();
+    if (auth.error) return send(res, auth.error, { error: auth.msg });
+    const userId = pathname.slice("/api/admin/users/".length);
+    const target = readUsers().find((u) => String(u.id) === String(userId) && customer(u));
+    if (!target) return send(res, 404, { error: "Клиент не найден." });
+    return send(res, 200, userProfile(target, readOrders()));
+  }
   if (req.method === "GET" && pathname === "/api/admin/users") {
     const auth = requireStaff();
     if (auth.error) return send(res, auth.error, { error: auth.msg });
@@ -1003,8 +1094,12 @@ async function route(req, res, pathname) {
     if (auth.error) return send(res, auth.error, { error: auth.msg });
     const url = new URL(req.url, "http://localhost");
     const userId = url.searchParams.get("userId");
+    const period = ["day", "week", "month", "halfyear", "year"].includes(url.searchParams.get("period"))
+      ? url.searchParams.get("period")
+      : "month";
     let orders = readOrders();
     if (userId) orders = orders.filter((o) => String(o.userId) === String(userId));
+    const allForPeriod = periodOrders(orders, period);
     orders = orders
       .slice()
       .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
@@ -1024,7 +1119,8 @@ async function route(req, res, pathname) {
         address: o.address,
         comment: o.comment,
       }));
-    const all = readOrders().map((o) => ({ ...o, status: normalizeOrderStatus(o.status) }));
+    const all = allForPeriod.orders.map((o) => ({ ...o, status: normalizeOrderStatus(o.status) }));
+    const { orders: _periodOrders, ...periodMeta } = allForPeriod;
     const counts = {
       new: all.filter((o) => o.status === "new").length,
       in_progress: all.filter((o) => o.status === "in_progress").length,
@@ -1033,7 +1129,13 @@ async function route(req, res, pathname) {
       returned: all.filter((o) => o.status === "returned").length,
       cancelled: all.filter((o) => o.status === "cancelled").length,
     };
-    return send(res, 200, { orders, counts, site: siteOrderStats(all) });
+    return send(res, 200, {
+      orders,
+      counts,
+      site: allForPeriod.site,
+      period: periodMeta,
+      statusSummary: allForPeriod.byStatus,
+    });
   }
 
   // Admin: change order status

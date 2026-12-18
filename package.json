@@ -6,7 +6,7 @@
     "node": "24.x"
   },
   "scripts": {
-    "start": "node start-cafe.js",
+    "start": "node server.js",
     "test": "node --test test/integration.js"
   },
   "dependencies": {

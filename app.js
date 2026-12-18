@@ -12,14 +12,71 @@ const rub = (x) => Number(x).toLocaleString("ru-RU") + " ₽";
 const date = (x) =>
   x ? new Date(x).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" }) : "—";
 const roles = { admin: "Администратор", editor: "Редактор", operator: "Оператор" };
-const statuses = {
-  new: "Новый",
-  in_progress: "В работе",
-  delivering: "В доставке",
-  completed: "Завершён",
-  cancelled: "Отменён",
-  returned: "Возврат",
+const orderGroups = {
+  active: [["new", "Новые", "Новых заказов нет"], ["in_progress", "В работе", "Нет заказов в работе"], ["delivering", "В доставке", "Нет заказов в доставке"]],
+  history: [["cancelled", "Отменённые", "Нет отменённых заказов"], ["returned", "Возвраты", "Возвратов нет"]],
+  completed: [["completed", "Завершённые", "Нет завершённых заказов"]]
 };
+const boardTabs = { active: "Основное", history: "Отменена и возврат", completed: "Завершённые" };
+const boardLabels = { new: "Новый", in_progress: "В работе", delivering: "В доставке", completed: "Завершён", cancelled: "Отменён", returned: "Возврат" };
+const boardTotal = (counts, key) => orderGroups[key].reduce((n, [status]) => n + counts[status], 0);
+function orderBoard(data, view, limit, esc, panel, archive) {
+  const { counts, orders } = data;
+  const tabs = (archive ? ["active", "history", "completed"] : ["active", "history"]).map(key =>
+    `<button type="button" data-view="${key}" aria-pressed="${key === view}">${boardTabs[key]}<span>${boardTotal(counts, key)}</span></button>`
+  ).join("");
+  const card = (o) => {
+    const number = esc(String(o.id).slice(0, 8));
+    const time = new Date(o.createdAt);
+    const stamp = Number.isNaN(time.getTime()) ? "—" : time.toLocaleString("ru-RU", {
+      day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"
+    });
+    const details = panel
+      ? `<button type="button" data-action="order" data-id="${esc(o.id)}" aria-label="Открыть заказ № ${number}">Подробнее</button>`
+      : `<details><summary>Подробнее</summary><div>${esc(o.userEmail)}<br>${esc(o.address || "Адрес не указан")}<br>${esc(o.comment)}${o.redeemedPoints ? "<br>Списано баллов " + esc(o.redeemedPoints) : ""}</div></details>`;
+    return `<article class="ob-ticket" data-order="${esc(o.id)}">
+      <div class="ob-line"><strong>№ ${number}</strong><time>${esc(stamp)}</time></div>
+      <div class="ob-guest">${esc(o.userName || "Гость")}</div>
+      ${o.phone ? `<div class="ob-phone">${esc(o.phone)}</div>` : ""}
+      <div class="ob-items">${esc(o.items || "Состав не указан")}</div>
+      <div class="ob-line ob-value"><strong>${esc(rub(o.payable ?? o.total ?? 0))}</strong>${panel ? details : ""}</div>
+      ${panel ? "" : details}
+      <label class="ob-status"><span>Статус</span>
+      <select aria-label="Статус заказа № ${number}" data-current="${o.status}">
+        ${Object.entries(boardLabels).map(([key, name]) =>
+          `<option value="${key}"${key === o.status ? " selected" : ""}>${name}</option>`).join("")}
+      </select></label>
+    </article>`;
+  };
+  const columns = orderGroups[view].map(([key, title, empty]) => {
+    const list = orders.filter(o => o.status === key);
+    const count = counts[key];
+    return `<section class="ob-lane" data-group="${key}" aria-label="${title}">
+      <div class="ob-title"><h2>${title}</h2><b>${count}</b></div>
+      ${list.length ? list.map(card).join("") : `<div class="ob-empty">${empty}</div>`}
+      ${count > list.length ? `<button type="button" data-more="${limit + 50}">Показать ещё · ${count - list.length}</button>` : ""}
+    </section>`;
+  }).join("");
+  return `<div class="ob">
+    <div class="ob-head"><div class="ob-tabs" role="group" aria-label="Группы заказов">${tabs}</div>
+    ${archive ? "" : '<a href="#adminOrders">Все заказы →</a>'}</div>
+    <div class="ob-alert" role="alert" hidden></div>
+    <div class="ob-grid ob-${view}">${columns}</div>
+  </div>`;
+}
+function boardChange(select) {
+  const status = select.value;
+  const expectedStatus = select.dataset.current;
+  const orderId = select.closest("[data-order]").dataset.order;
+  select.value = expectedStatus;
+  select.blur();
+  if (status === expectedStatus) return;
+  if (["completed", "cancelled", "returned"].includes(status) &&
+      !confirm(`Изменить статус заказа № ${orderId.slice(0,8)} на «${boardLabels[status]}»?`)) return;
+  return { orderId, status, expectedStatus };
+}
+
+const statuses = boardLabels;
 const segments = { all: "Все подписчики", buyers: "С заказами", inactive: "Без заказов за 30 дней" };
 const states = {
   queued: "В очереди",
@@ -58,7 +115,9 @@ let token = "",
   filter = "",
   term = "",
   thread = "",
-  busy = false;
+  busy = false,
+  period = "month",
+  profileId = "";
 const admin = () => me?.role === "admin";
 const allowed = ([, , , role]) => admin() || role === "*" || role === me?.role;
 const api = async (path, body, revision, method = body ? "POST" : "GET") => {
@@ -203,7 +262,154 @@ $("#hamb").innerHTML = icon("Menu");
 $("#hamb").onclick = () => $("#shell").classList.add("open");
 $("#veil").onclick = () => $("#shell").classList.remove("open");
 $("nav").onclick = $("#veil").onclick;
+function makeOrderTone(rate) {
+  const pcm = new Float32Array(Math.round(rate * 1.08));
+  // Два коротких импульса и более длинный ответ.
+  for (const [at, hz, duration] of [[0, 987.77, .135], [.205, 987.77, .135], [.425, 1318.51, .28]]) {
+    for (let i = 0; i < (duration + .24) * rate; i++) {
+      const t = i / rate, phase = 2 * Math.PI * hz * t;
+      const envelope = Math.min(1, t / .006) * (.71 + .29 * Math.exp(-t * 35)) *
+        Math.exp(-Math.max(0, t - duration) * 32);
+      pcm[Math.round(at * rate) + i] += envelope * (
+        .55 * Math.sin(phase) + .13 * Math.sin(phase * 2) +
+        .07 * Math.sin(phase * 3) + .08 * Math.sin(phase * .5)
+      );
+    }
+  }
+  return pcm;
+}
+
+function createOrderBell(read, message, refresh) {
+  const key = "makosh:order-audio:v1";
+  let context, buffer, source, muted = false, previous, timer, generation = 0;
+  let active = false, offline = false;
+  const controls = document.createElement("div");
+  controls.className = "order-bell";
+  controls.innerHTML = '<button type="button" class="bell-switch"></button><button type="button" class="bell-test">Проверить</button>';
+  const [toggle, test] = controls.querySelectorAll("button");
+  function setting() {
+    try { muted = localStorage.getItem(key) === "off"; } catch {}
+  }
+  setting();
+  function draw() {
+    const on = !muted && context?.state === "running";
+    toggle.textContent = offline ? "Нет связи" : on ? "Звук вкл." : muted ? "Звук выкл." : "Включить звук";
+    toggle.setAttribute("aria-pressed", String(on));
+    toggle.title = on ? "Отключить звук новых заказов" : "Включить звук новых заказов";
+    test.title = "Прослушать сигнал нового заказа";
+  }
+  function prepare() {
+    try {
+      if (!context || context.state === "closed") {
+        const Audio = window.AudioContext || window.webkitAudioContext;
+        context = new Audio();
+        context.onstatechange = draw;
+        const samples = makeOrderTone(context.sampleRate);
+        buffer = context.createBuffer(1, samples.length, context.sampleRate);
+        buffer.copyToChannel(samples, 0);
+      }
+      if (context.state !== "running") context.resume().then(draw, draw);
+    } catch { context = null; }
+    draw();
+  }
+  function play() {
+    if (!context || !buffer || context.state !== "running") return false;
+    try {
+      source?.stop();
+      source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(context.destination);
+      source.start();
+      return true;
+    } catch { return false; }
+  }
+  function prime() {
+    if (!muted) prepare();
+  }
+  toggle.onclick = () => {
+    muted = !muted && context?.state === "running";
+    if (muted) source?.stop();
+    else prepare();
+    try { localStorage.setItem(key, muted ? "off" : "on"); } catch {}
+    draw();
+  };
+  test.onclick = () => {
+    prepare();
+    setTimeout(() => {
+      if (active && !play()) message("Разрешите звук для сайта в браузере.");
+    }, 100);
+  };
+  function unlock(e) {
+    if (active && !muted && context?.state !== "running" && !controls.contains(e.target)) prepare();
+  }
+  window.addEventListener("pointerdown", unlock);
+  window.addEventListener("keydown", unlock);
+  window.addEventListener("storage", (e) => {
+    if (e.key !== key) return;
+    setting();
+    if (muted) source?.stop();
+    draw();
+  });
+  async function check(version) {
+    if (!active || version !== generation) return;
+    try {
+      const { total, latest } = await read();
+      if (!active || version !== generation) return;
+      if (!Number.isSafeInteger(total) || total < 0) throw Error();
+      const delta = previous == null ? 0 : total - previous;
+      previous = total;
+      offline = false;
+      if (delta > 0) {
+        const label = delta === 1 ? "Новый заказ № " + String(latest).slice(0, 8) : "Новых заказов — " + delta;
+        const ring = () => {
+          if (!active || version !== generation || muted || context?.state !== "running") return;
+          // Не повторяем сигнал во второй вкладке того же браузера.
+          try { if (localStorage.getItem(key + ":last") === latest) return; } catch {}
+          if (play()) {
+            try { localStorage.setItem(key + ":last", latest); } catch {}
+          }
+        };
+        if (navigator.locks) navigator.locks.request(key, ring).catch(ring);
+        else ring();
+        message(label + (!muted && context?.state !== "running" ? " · Нажмите «Включить звук»" : ""));
+        refresh();
+      }
+    } catch {
+      if (!active || version !== generation) return;
+      offline = true;
+    }
+    draw();
+    timer = setTimeout(() => check(version), offline ? 8000 : 3000);
+  }
+  function stop() {
+    generation++;
+    active = false;
+    previous = undefined;
+    clearTimeout(timer);
+    controls.remove();
+    source?.stop();
+    source = null;
+  }
+  function start(container) {
+    container.append(controls);
+    if (active) return;
+    active = true;
+    offline = false;
+    draw();
+    check(++generation);
+  }
+  return { start, stop, prime };
+}
+
+const orderBell = createOrderBell(
+  () => get("orders?watch=1"),
+  toast,
+  () => {
+    if (!busy && !modal.open && !pauseRefresh() && ["adminDashboard", "adminOrders"].includes(page)) load(true);
+  }
+);
 function signOut(message = "") {
+  orderBell.stop();
   token = "";
   me = null;
   epoch++;
@@ -233,6 +439,7 @@ $("#auth").onsubmit = async (e) => {
   b.disabled = true;
   $("#authError").textContent = "";
   try {
+    orderBell.prime();
     const result = await api("login", {
       [login.includes("@") ? "email" : "phone"]: login,
       password,
@@ -240,6 +447,7 @@ $("#auth").onsubmit = async (e) => {
     });
     token = result.token;
     me = result.user;
+    if (admin() || me.role === "operator") orderBell.start($(".heading"));
     form.reset();
     $("#identity").innerHTML =
       `<span class="avatar">${esc(me.name[0])}</span><div>${esc(me.name)}<br><small>${roles[me.role]}</small></div>`;
@@ -260,7 +468,13 @@ function route() {
   filter = "";
   thread = "";
   tab = "menu";
-  const current = pages.find((p) => p[0] === location.hash.slice(1) && allowed(p)) || pages[0];
+  boardView = "active";
+  boardLimit = 50;
+  const hash = location.hash.slice(1);
+  profileId = hash.startsWith("adminUser/") ? decodeURIComponent(hash.slice("adminUser/".length)) : "";
+  const current = profileId
+    ? ["adminUser", "Профиль клиента", "UserRound", "operator"]
+    : pages.find((p) => p[0] === hash && allowed(p)) || pages[0];
   page = current[0];
   document.title = current[1] + " · Макошь";
   $(".heading h1").textContent = current[1];
@@ -289,6 +503,10 @@ const endpoints = {
   adminOperations: "audit",
   support: "conversations",
 };
+function pauseRefresh() {
+  const focus = document.activeElement;
+  return content.contains(focus) && (page !== "adminDashboard" || focus.matches("select"));
+}
 async function load(silent = false) {
   const serial = ++epoch;
   busy = true;
@@ -299,27 +517,39 @@ async function load(silent = false) {
   try {
     let next = {};
     if (page === "adminDashboard") {
-      const keys = admin()
-        ? ["orders", "menu", "users", "news"]
-        : me.role === "editor"
-          ? ["menu", "news"]
-          : ["orders", "users"];
-      next = Object.fromEntries(await Promise.all(keys.map(async (k) => [k, await get(k)])));
-    } else if (endpoints[page]) next = await get(endpoints[page]);
-    if (serial !== epoch || (silent && (modal.open || content.contains(document.activeElement)))) return;
+      if (me.role === "editor") next.news = await get("news");
+      else {
+        const [orders, users] = await Promise.all([
+          get("orders?board=" + boardView + "&limit=" + boardLimit), get("users")
+        ]);
+        next = { orders, users };
+      }
+    } else if (page === "adminUser") next = await get("users/" + encodeURIComponent(profileId));
+    else if (endpoints[page]) {
+      const route = ["adminOrders", "adminStatistics"].includes(page)
+        ? endpoints[page] + "?period=" + encodeURIComponent(period)
+        : endpoints[page];
+      next = await get(route);
+    }
+    if (serial !== epoch || (silent && (modal.open || pauseRefresh()))) return;
     const changed = JSON.stringify(next) !== JSON.stringify(state);
     state = next;
     if (changed || !silent) paint();
+    const warning = content.querySelector(".ob-alert");
+    if (warning) warning.hidden = true;
     $("#sync").textContent = "Обновлено в " + new Date().toLocaleTimeString("ru-RU");
   } catch (e) {
     if (serial !== epoch) return;
-    if (silent) $("#sync").textContent = "Нет обновлений";
+    if (silent) {
+      $("#sync").textContent = "Не удалось обновить";
+      if (page === "adminDashboard") boardError(e.message);
+    }
     else content.innerHTML = card(empty(e.message, "CircleAlert") + btn("reload", "Повторить", "RefreshCw"));
   } finally {
     if (serial === epoch) busy = false;
   }
 }
-actions.reload = $("#reload").onclick = () => load();
+actions.reload = $("#reload").onclick = () => { if (!boardSaving) load(); };
 window.onhashchange = route;
 setInterval(() => {
   if (!token || document.hidden || busy) return;
@@ -330,7 +560,7 @@ setInterval(() => {
   }
   if (
     ["adminSettings", "adminSecurity", "adminEmployees"].includes(page) ||
-    content.contains(document.activeElement)
+    pauseRefresh()
   )
     api("me").catch(error);
   else load(true);
@@ -338,6 +568,7 @@ setInterval(() => {
 function paint() {
   const renderer = {
     adminDashboard: dashboard,
+    adminUser: userProfile,
     adminStatistics: statistics,
     adminOrders: orders,
     adminProducts: products,
@@ -393,83 +624,72 @@ const filtered = (data, body) => `<div data-filter="${esc(data)}" class="item">$
 const noMatch = '<div id="noMatch" class="empty" hidden>Ничего не найдено</div>';
 const stats = (list) =>
   `<div class="stats">${list.map(([name, value, ico]) => card(row(`<span class="tile">${icon(ico)}</span>${name}`) + `<div class="metric">${esc(value)}</div>`)).join("")}</div>`;
+let boardView = "active", boardLimit = 50, boardSaving = false;
 function dashboard() {
-  const { orders: o, menu: m, users: u, news: n } = state;
-  const values = [];
-  if (o)
-    values.push(["Новые заказы", o.counts.new, "ShoppingBag"], ["Оборот", rub(o.site.turnover), "Banknote"]);
-  if (u) values.push(["Клиенты", u.users.filter((x) => x.role === "user").length, "Users"]);
-  if (m)
-    values.push([
-      "Блюда в меню",
-      m.items.filter(
-        (x) => x.available !== false && m.categories.some((c) => c.name === x.cat && c.available !== false)
-      ).length,
-      "UtensilsCrossed",
-    ]);
-  if (!o)
-    values.push(
-      ["Категории", m.categories.length, "Layers"],
-      ["Публикации", n.items.filter((x) => x.published !== false).length, "Newspaper"],
-      ["Черновики", n.items.filter((x) => x.published === false).length, "Pencil"]
-    );
-  const links = ["adminProducts", "adminNews", "adminOrders", "adminCampaigns", "support"]
-    .map((k) => pages.find((p) => p[0] === k))
+  const { orders: o, users: u, news: n } = state;
+  const overview = o ? [
+    ["Активные заказы", boardTotal(o.counts, "active"), "ShoppingBag"],
+    ["Оборот", rub(o.site.turnover), "Banknote"],
+    ["Клиенты", u.users.filter((x) => x.role === "user").length, "Users"],
+  ] : [
+    ["Публикации", n.items.filter((x) => x.published !== false).length, "Newspaper"],
+    ["Черновики", n.items.filter((x) => x.published === false).length, "Pencil"],
+  ];
+  const links = ["adminNews", "adminOrders", "adminCampaigns", "support"]
+    .map((key) => pages.find((p) => p[0] === key))
     .filter(allowed);
-  const quick = card(
-    "<h2>Быстрый доступ</h2>" +
-      links
-        .map(
-          ([k, label, i]) =>
-            `<a class="item quick" href="#${k}"><span class="tile">${icon(i)}</span>${label}<span class="push"></span>${icon("ChevronRight")}</a>`
-        )
-        .join("")
-  );
-  const recent = o
-    ? card(
-        row(
-          '<h2>Последние заказы</h2><a class="btn" href="#adminOrders">Все заказы ' +
-            icon("ArrowRight") +
-            "</a>",
-          "spread title"
-        ) +
-          (o.orders
-            .slice(0, 5)
-            .map((x) =>
-              line(
-                info(x.userName, date(x.createdAt)) +
-                  pill(statuses[x.status], x.status !== "cancelled") +
-                  "<b>" +
-                  rub(x.payable) +
-                  "</b>"
-              )
-            )
-            .join("") || empty("Заказов пока нет", "ShoppingBag"))
-      )
-    : "";
-  const menu = m
-    ? card(
-        row(
-          '<h2>Категории меню</h2><a class="btn" href="#adminProducts">К меню ' + icon("ArrowRight") + "</a>",
-          "spread title"
-        ) +
-          m.categories
-            .map((c) => {
-              const list = m.items.filter((x) => x.cat === c.name);
-              return line(
-                thumb(list[0]?.img) +
-                  info(c.name, c.available === false ? "Скрыта" : "") +
-                  pill(list.length + " поз.", c.available !== false)
-              );
-            })
-            .join("")
-      )
-    : "";
-  return stack(stats(values), `<div class="split">${stack(recent, menu)}${quick}</div>`);
+  const quick = card("<h2>Быстрый доступ</h2>" + row(links.map(([k, label, i]) =>
+    `<a class="btn" href="#${k}">${icon(i)}${label}</a>`).join("")));
+  return stack('<div class="ob-summary">' + stats(overview) + "</div>", o ? orderBoard(o, boardView, boardLimit, esc, true, false) : "", quick);
 }
+function boardError(message) {
+  const alert = content.querySelector(".ob-alert");
+  if (alert) {
+    alert.hidden = false;
+    alert.textContent = message;
+  } else toast(message);
+}
+content.addEventListener("click", (e) => {
+  const button = e.target.closest(".ob [data-view], .ob [data-more]");
+  if (!button || boardSaving) return;
+  if (button.dataset.view) {
+    if (boardView === button.dataset.view) return;
+    boardView = button.dataset.view;
+    boardLimit = 50;
+  } else boardLimit = Number(button.dataset.more);
+  load();
+});
+content.addEventListener("change", async (e) => {
+  const periodSelect = e.target.closest("[name=period]");
+  if (periodSelect) {
+    period = periodSelect.value;
+    return load();
+  }
+  const select = e.target.closest(".ob select");
+  if (!select || boardSaving) return;
+  const payload = boardChange(select);
+  if (!payload) return;
+  const session = token;
+  const serial = ++epoch;
+  boardSaving = true;
+  busy = true;
+  content.querySelectorAll(".ob select, .ob button").forEach(el => el.disabled = true);
+  try {
+    await api("admin/orders/status", payload);
+    if (session === token) toast("Статус изменён · " + boardLabels[payload.status]);
+  } catch (err) {
+    if (session === token) toast(err.message);
+  } finally {
+    boardSaving = false;
+    if (serial === epoch) await load();
+  }
+});
+
 function statistics() {
   const s = state.site;
+  const periods = { day: "День", week: "Неделя", month: "Месяц", halfyear: "Полгода", year: "Год" };
   return stack(
+    row(select("period", "Период", periods, period), "period-picker"),
     stats([
       ["Все заказы", s.orderCount, "ShoppingBag"],
       ["Оборот", rub(s.turnover), "Banknote"],
@@ -478,10 +698,10 @@ function statistics() {
     ]),
     card(
       "<h2>Заказы по статусам</h2>" +
-        Object.entries(state.counts)
-          .map(([k, v]) => line(info(statuses[k]) + pill(v)))
+        Object.entries(state.statusSummary || {})
+          .map(([k, v]) => line(info(statuses[k] || k) + pill(v.count) + "<b>" + rub(v.amount) + "</b>"))
           .join("") +
-        '<p class="meta">За всё время. В оборот входят все заказы, кроме отменённых и возвращённых.</p>'
+        '<p class="meta">Количество и сумма заказов за выбранный период.</p>'
     )
   );
 }
@@ -698,8 +918,9 @@ async function ai(isNews) {
 actions.aiDish = () => ai(false);
 actions.aiNews = () => ai(true);
 function orders() {
+  const periods = { day: "День", week: "Неделя", month: "Месяц", halfyear: "Полгода", year: "Год" };
   return stack(
-    filters("Заказ, клиент или телефон", { "": "Все статусы", ...statuses }),
+    row(filters("Заказ, клиент или телефон", { "": "Все статусы", ...statuses }) + select("period", "Период", periods, period), "period-picker"),
     card(
       state.orders
         .map((o) =>
@@ -714,6 +935,7 @@ function orders() {
                 "<b>" +
                 rub(o.payable) +
                 "</b>" +
+                (o.userId ? btn("client", "Профиль клиента", "UserRound", o.userId) : "") +
                 btn("order", "Открыть", "ChevronRight", o.id)
             ) + `<p>${esc(o.items)}</p>`
           )
@@ -724,10 +946,12 @@ function orders() {
   );
 }
 actions.order = (id) => {
-  const o = find(state.orders, id);
+  const source = page === "adminDashboard" ? state.orders.orders : page === "adminUser" ? state.orders : state.orders;
+  const o = find(source || [], id);
   popup(
     "Заказ № " + id.slice(0, 8),
     info(o.userName, date(o.createdAt) + " · " + o.phone) +
+      (o.userId ? btn("client", "Профиль клиента", "UserRound", o.userId) : "") +
       `<div class="text">${esc(o.address)}\n${esc(o.comment)}</div><p>${esc(o.items)}</p>` +
       info("К оплате " + rub(o.payable), "Сумма " + rub(o.total) + " · Списано баллов " + o.redeemedPoints) +
       select("status", "Статус", statuses, o.status),
@@ -755,25 +979,40 @@ function clients() {
     )
   );
 }
-actions.client = (id) => {
-  const u = find(state.users, id);
-  popup(
-    u.name,
-    stack(
-      info(u.phone || u.email, "Регистрация " + date(u.createdAt)),
-      grid(info("Оборот", rub(u.stats.turnover)), info("Возвраты", rub(u.stats.returnedSum))),
-      "<h3>Последние заказы</h3>",
-      u.lastOrders
-        .map((o) => line(info(o.items, date(o.createdAt) + " · " + statuses[o.status]) + rub(o.payable)))
-        .join("") || "Пока нет заказов",
-      row(
-        btn("thread", "Написать", "Send", id) +
-          (admin()
-            ? btn("ban", u.banned ? "Разблокировать" : "Заблокировать", "ShieldCheck", id, "danger")
-            : "")
-      )
+function userProfile() {
+  const p = state;
+  const u = p.user || {};
+  return stack(
+    row(btn("backClients", "Назад к клиентам", "ArrowLeft"), "title"),
+    card(
+      "<h2>" + esc(u.name || "Клиент") + "</h2>" +
+        info(u.phone || u.email || "Контакты не указаны", "Регистрация " + date(u.createdAt)) +
+        grid(
+          info("Оборот за день", rub(p.turnover?.day || 0)),
+          info("Оборот за неделю", rub(p.turnover?.week || 0)),
+          info("Оборот за месяц", rub(p.turnover?.month || 0)),
+          info("Баллы", String(u.points || 0))
+        )
+    ),
+    card(
+      "<h2>Все заказы клиента</h2>" +
+        (p.orders || [])
+          .map((o) =>
+            line(
+              info("№ " + o.id.slice(0, 8), date(o.createdAt) + " · " + (statuses[o.status] || o.status)) +
+                "<b>" + rub(o.payable) + "</b>" +
+                btn("order", "Открыть", "ChevronRight", o.id)
+            ) + `<p>${esc(o.items || "")}</p>`
+          )
+          .join("") || empty("Заказов пока нет", "ShoppingBag")
     )
   );
+}
+actions.backClients = () => {
+  location.hash = "#adminClients";
+};
+actions.client = (id) => {
+  if (id) location.hash = "#adminUser/" + encodeURIComponent(id);
 };
 actions.ban = (id) => {
   const u = find(state.users, id);
@@ -787,6 +1026,7 @@ function messages() {
         line(
           info(x.name, x.lastMessage) +
             `<small>${date(x.lastAt)}</small>` +
+            btn("client", "Профиль клиента", "UserRound", x.userId) +
             btn("thread", "Открыть", "MessagesSquare", x.userId) +
             (admin() ? del("deleteThread", x.userId) : "")
         )
@@ -908,12 +1148,30 @@ actions.send = (id) => {
 };
 function settings() {
   const i = state.integrations;
+  const c = state.content || {};
+  const cmsImage = (key, title, value) =>
+    stack(
+      thumb(value) + input(key + "Url", title + " · ссылка", value, "text", 'maxlength="2048"'),
+      `<label>${title} · загрузить до 4 МБ<input type="file" name="${key}File" accept="image/png,image/jpeg,image/webp,image/gif"></label>`
+    );
   return grid(
     card(
       stack(
         "<h2>Основной сайт</h2>",
         area("notice", "Объявление над содержимым сайта", state.notice, 300),
         checkbox("acceptOrders", "Принимать заказы", state.acceptOrders),
+        "<h2>Контент витрины</h2>",
+        input("heroEyebrow", "Подзаголовок первого экрана", c.heroEyebrow),
+        input("heroTitle", "Заголовок первого экрана", c.heroTitle),
+        area("heroDescription", "Описание первого экрана", c.heroDescription, 1200),
+        cmsImage("heroImage", "Изображение первого экрана", c.heroImage),
+        input("loyaltyTitle", "Заголовок бонусной программы", c.loyaltyTitle),
+        area("loyaltyDescription", "Описание бонусной программы", c.loyaltyDescription, 1600),
+        cmsImage("loyaltyImage", "Изображение бонусной программы", c.loyaltyImage),
+        input("contactAddress", "Адрес", c.contactAddress),
+        input("contactPhone", "Телефон", c.contactPhone),
+        input("contactHours", "Часы работы", c.contactHours),
+        input("bookingHint", "Подсказка для бронирования", c.bookingHint),
         btn("settings", "Сохранить", "Check", "", "primary")
       )
     ),
@@ -935,12 +1193,42 @@ function settings() {
     )
   );
 }
-actions.settings = () =>
-  mutate(
+async function readCmsImage(form, key, old) {
+  const file = form.elements[key + "File"]?.files?.[0];
+  if (!file) return form.elements[key + "Url"]?.value || old || "";
+  if (file.size > 4194304) throw Error("Максимальный размер файла — 4 МБ.");
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(Error("Не удалось прочитать изображение."));
+    reader.readAsDataURL(file);
+  });
+}
+actions.settings = async () => {
+  const form = content.querySelector(".card");
+  const c = state.content || {};
+  await mutate(
     "settings",
-    { notice: $("[name=notice]").value, acceptOrders: $("[name=acceptOrders]").checked },
+    {
+      notice: form.querySelector("[name=notice]").value,
+      acceptOrders: form.querySelector("[name=acceptOrders]").checked,
+      content: {
+        heroEyebrow: form.querySelector("[name=heroEyebrow]").value,
+        heroTitle: form.querySelector("[name=heroTitle]").value,
+        heroDescription: form.querySelector("[name=heroDescription]").value,
+        heroImage: await readCmsImage(form, "heroImage", c.heroImage),
+        loyaltyTitle: form.querySelector("[name=loyaltyTitle]").value,
+        loyaltyDescription: form.querySelector("[name=loyaltyDescription]").value,
+        loyaltyImage: await readCmsImage(form, "loyaltyImage", c.loyaltyImage),
+        contactAddress: form.querySelector("[name=contactAddress]").value,
+        contactPhone: form.querySelector("[name=contactPhone]").value,
+        contactHours: form.querySelector("[name=contactHours]").value,
+        bookingHint: form.querySelector("[name=bookingHint]").value,
+      },
+    },
     state.revision
   );
+};
 function employees() {
   const security = page === "adminSecurity";
   return stack(
