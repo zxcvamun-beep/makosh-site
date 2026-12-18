@@ -19,10 +19,22 @@ const embeddedAdminTypes = {
   "/icons.svg": "image/svg+xml",
 };
 try {
+  // При неполной установке используем согласованную встроенную копию целиком.
+  const panelAssets = {};
+  for (const asset of Object.keys(embeddedAdminFiles)) {
+    const file = path.join(__dirname, "admin", asset.slice(1));
+    panelAssets[asset] = fs.readFileSync(file, "utf8");
+    if (!panelAssets[asset].trim()) throw Error("Пустой файл " + asset);
+  }
+  if (panelAssets["/index.html"].includes('type="submit" disabled') &&
+      !panelAssets["/app.js"].includes('field.disabled = false')) {
+    throw Error("Версии формы входа и скрипта панели несовместимы.");
+  }
   servePanel = require("./admin/server");
+  if (typeof servePanel !== "function") throw Error("Обработчик панели не загружен.");
 } catch (error) {
   // Резервный режим позволяет открыть панель даже при неполном архиве.
-  console.error("Папка admin не найдена. Используется встроенная копия панели.");
+  console.warn("Включена встроенная копия панели.", error.code || error.message);
   servePanel = (req, res, url, apiOrigin) => {
     const file = url === "/" ? "/index.html" : url;
     if (req.method !== "GET" || !Object.hasOwn(embeddedAdminTypes, file)) {
@@ -33,6 +45,7 @@ try {
       "Content-Type": embeddedAdminTypes[file] + "; charset=utf-8",
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
       "Content-Security-Policy":
         "default-src 'self'; connect-src " + apiOrigin + "; img-src 'self' data: https: " + apiOrigin + "; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'",
     });
