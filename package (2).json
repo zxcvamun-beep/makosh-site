@@ -1,0 +1,10 @@
+{
+  "name": "makosh-ai-service",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}

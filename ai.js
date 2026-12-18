@@ -1,43 +1,45 @@
-const AI_API_KEY = process.env.AI_API_KEY || "";
-const AI_BASE_URL = (process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "");
-const AI_MODEL = process.env.AI_MODEL || "gpt-4o-mini";
-
-async function askAI(system, user) {
-  if (!AI_API_KEY) throw new Error("ИИ не настроен: добавьте AI_API_KEY в переменные окружения.");
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 25000);
-  try {
-    const response = await fetch(`${AI_BASE_URL}/chat/completions`, {
+const local = require("./ai-service/provider");
+async function ask(method, data) {
+  const url = process.env.AI_SERVICE_URL;
+  let result;
+  if (!url) result = await local[method](data);
+  else {
+    if (!process.env.AI_SERVICE_TOKEN) throw Error("Missing service credential");
+    const response = await fetch(new URL("/" + method, url), {
       method: "POST",
-      signal: controller.signal,
-      headers: { "Authorization": `Bearer ${AI_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: AI_MODEL,
-        temperature: 0.4,
-        response_format: { type: "json_object" },
-        messages: [{ role: "system", content: system }, { role: "user", content: user }]
-      })
+      redirect: "error",
+      headers: {
+        Authorization: "Bearer " + process.env.AI_SERVICE_TOKEN,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ data }),
+      signal: AbortSignal.timeout(28000),
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error?.message || `AI API вернул ${response.status}`);
-    const content = data.choices?.[0]?.message?.content;
-    if (!content) throw new Error("ИИ вернул пустой ответ.");
-    return JSON.parse(content);
-  } finally { clearTimeout(timeout); }
+    if (!response.ok) throw Error("Service unavailable");
+    result = await response.json();
+  }
+  if (method === "reviewNews") {
+    if (
+      typeof result?.corrected !== "string" ||
+      !Number.isInteger(result.score) ||
+      result.score < 0 ||
+      result.score > 100 ||
+      !Array.isArray(result.issues) ||
+      typeof result.summary !== "string"
+    )
+      throw Error("Invalid review");
+  } else if (typeof result?.description !== "string") throw Error("Invalid description");
+  return result;
 }
-
-async function reviewNews(text) {
-  return askAI(
-    "Ты редактор русскоязычных новостей кафе. Верни JSON: corrected (исправленный текст), score (целое 0..100), issues (массив кратких замечаний), summary (краткая оценка качества). Сохрани факты и смысл, не выдумывай детали.",
-    String(text || "").slice(0, 4000)
-  );
-}
-
-async function describeDish(dish) {
-  return askAI(
-    "Ты копирайтер меню кафе. Верни JSON: description (аппетитное описание на русском до 350 символов), suggestions (массив из 2-3 идей подачи/акцентов). Не выдумывай ингредиенты, которых нет во входных данных; если состав неизвестен, пиши нейтрально.",
-    JSON.stringify(dish || {}).slice(0, 2000)
-  );
-}
-
-module.exports = { reviewNews, describeDish };
+module.exports = {
+  reviewNews: (text) => ask("reviewNews", text),
+  describeDish: (dish) =>
+    ask("describeDish", {
+      name: dish.name,
+      category: dish.category,
+      description: dish.description || dish.desc || dish.currentDescription,
+      ingredients: dish.ingredients,
+      price: dish.price,
+      tag: dish.tag,
+    }),
+};
