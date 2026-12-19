@@ -563,7 +563,6 @@ const endpoints = {
   adminCampaigns: "mail",
   adminEmployees: "staff",
   adminSecurity: "staff",
-  adminOperations: "audit",
   support: "conversations",
 };
 function pauseRefresh() {
@@ -759,8 +758,7 @@ function orderTable(data, title = "Таблица заказов") {
   const orders = Array.isArray(data?.orders) ? data.orders : [];
   const rows = orders.map((o) => {
     const status = statuses[o.status] || o.status || "Новый";
-    const search = [o.id, o.userName, o.userEmail, o.phone, o.items, status].filter(Boolean).join(" ");
-    return `<tr class="item" data-filter="${esc(search)}">
+    return `<tr class="item" data-filter="${esc(o.status || "new")}">
       <td><strong>№ ${esc(String(o.id).slice(0, 8))}</strong><div class="meta">${esc(date(o.createdAt))}</div></td>
       <td><strong>${esc(o.userName || "Гость")}</strong><div class="meta">${esc(o.phone || o.userEmail || "")}</div></td>
       <td class="orders-table-items">${esc(o.items || "Состав заказа не указан")}</td>
