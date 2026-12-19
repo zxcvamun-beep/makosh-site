@@ -638,17 +638,27 @@ const stats = (list) =>
   `<div class="stats">${list.map(([name, value, ico]) => card(row(`<span class="tile">${icon(ico)}</span>${name}`) + `<div class="metric">${esc(value)}</div>`)).join("")}</div>`;
 let boardView = "active", boardLimit = 50, boardSaving = false;
 function dashboard() {
-  const { orders: o, users: u, news: n } = state;
-  const overview = o ? [
-    ["Активные заказы", boardTotal(o.counts, "active"), "ShoppingBag"],
-    ["Оборот", rub(o.site.turnover), "Banknote"],
-    ["Клиенты", u.users.filter((x) => x.role === "user").length, "Users"],
-  ] : [
-    ["Публикации", n.items.filter((x) => x.published !== false).length, "Newspaper"],
-    ["Черновики", n.items.filter((x) => x.published === false).length, "Pencil"],
-  ];
-  const quick = quickAccess();
-  return stack('<div class="ob-summary">' + stats(overview) + "</div>", o ? orderBoard(o, boardView, boardLimit, esc, true, false) : "", quick);
+  const data = state.orders || {};
+  const users = (state.users?.users || []).filter((item) => item.role === "user");
+  const turnover = Number(data.site?.turnover) || 0;
+  const ordersCount = Number(data.site?.orderCount) || 0;
+  const returns = Number(data.site?.returns) || 0;
+  const newUsers = users.filter((item) => {
+    const created = new Date(item.createdAt || 0);
+    return Number.isFinite(created.getTime()) && created.toDateString() === new Date().toDateString();
+  }).length;
+  const metric = (label, value) => `<div class="home-metric"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
+  const statBlock = (iconName, title, body, extra = "") =>
+    `<article class="home-stat-block"><div class="home-stat-heading">${icon(iconName)}<span>${esc(title)}</span>${extra}</div>${body}</article>`;
+  return `<section class="home-dashboard home-dashboard-only">
+      <div class="home-statistics">
+        <div class="home-section-heading"><h2>Статистика</h2><span>Сегодня</span></div>
+        ${statBlock("Banknote", "Финансы", metric("Оборот", rub(turnover)) + metric("Доход", rub(turnover)) + metric("Скидки", rub(0) + " (0%)"))}
+        ${statBlock("Users", "Покупатели", metric("Всего", users.length) + metric("Новые", newUsers) + metric("Оцифрованные", users.length), '<button class="home-chevron" type="button" aria-label="Открыть покупателей">›</button>')}
+        ${statBlock("RefreshCw", "Операции", metric("Покупки на кассе", 0) + metric("Заказы", ordersCount) + metric("Возвраты", returns), '<button class="home-chevron" type="button" aria-label="Открыть операции">›</button>')}
+        ${statBlock("UserRound", "Клиенты", metric("Всего", users.length), '<button class="home-chevron" type="button" aria-label="Открыть клиентов">›</button>')}
+      </div>
+  </section>`;
 }
 function quickAccess() {
   const links = ["adminNews", "adminOrders", "adminCampaigns", "support"]
@@ -813,6 +823,11 @@ function boardError(message) {
   } else toast(message);
 }
 content.addEventListener("click", (e) => {
+  const promo = e.target.closest("[data-dashboard-action]");
+  if (promo) {
+    toast("Раздел продвижения будет доступен после подключения интеграции.");
+    return;
+  }
   const button = e.target.closest(".ob [data-view], .ob [data-more]");
   if (!button || boardSaving) return;
   if (button.dataset.view) {

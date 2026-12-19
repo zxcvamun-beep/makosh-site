@@ -876,3 +876,57 @@ summary {
 .certificate-card.dragging { opacity: .48; border-color: var(--green); }
 .certificate-card[draggable="true"] { cursor: grab; }
 .certificate-card[draggable="true"]:active { cursor: grabbing; }
+
+/* Dashboard inspired by the UDS-style overview screen. The order board itself
+   lives in the Orders tab, while this page focuses on statistics and offers. */
+.home-dashboard { display: grid; gap: 24px; }
+.home-dashboard-top { display: flex; align-items: flex-start; gap: 24px; }
+.home-promo-strip { display: grid; grid-template-columns: repeat(4, minmax(125px, 1fr)); gap: 14px; flex: 1; }
+.home-promo-tile { position: relative; min-height: 116px; padding: 14px; overflow: hidden; border: 0; border-radius: 15px; color: #fff; text-align: left; box-shadow: 0 8px 18px #283a3518; }
+.home-promo-tile span { position: relative; z-index: 1; max-width: 105px; font-size: 15px; line-height: 1.15; font-weight: 750; }
+.home-promo-tile i { position: absolute; right: 12px; bottom: -6px; color: #fff8; font-size: 66px; font-style: normal; line-height: 1; transform: rotate(-12deg); }
+.home-promo-tile-1 { background: linear-gradient(140deg, #5f22c8, #e26b9e); }
+.home-promo-tile-2 { background: linear-gradient(140deg, #0864bc, #e6a026); }
+.home-promo-tile-3 { background: linear-gradient(140deg, #1555d8, #4a2bb5); }
+.home-promo-tile-4 { background: linear-gradient(140deg, #db3d80, #ff9a9d); }
+.home-subscription { display: flex; align-items: flex-start; gap: 9px; min-width: 176px; padding: 8px 5px; }
+.home-subscription b, .home-subscription a { display: block; font-size: 13px; }
+.home-subscription a { color: #4567bd; margin-top: 2px; }
+.home-online-dot { width: 10px; height: 10px; margin-top: 5px; border-radius: 50%; background: #21a35f; box-shadow: 0 0 0 4px #21a35f19; }
+.home-dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(420px, 1fr); gap: 22px; align-items: start; }
+.home-statistics { display: grid; gap: 12px; }
+.home-section-heading { display: flex; align-items: baseline; justify-content: space-between; padding: 0 2px 3px; }
+.home-section-heading h2 { margin: 0; font-size: 18px; }
+.home-section-heading span { color: var(--muted); font-size: 12px; }
+.home-stat-block { position: relative; padding: 15px 16px; border: 1px solid var(--line); border-radius: 13px; background: #fff; box-shadow: 0 2px 3px #1f382704; }
+.home-stat-heading { display: flex; align-items: center; gap: 8px; color: var(--green); font-size: 13px; font-weight: 650; }
+.home-stat-heading svg { width: 17px; height: 17px; }
+.home-metric { display: inline-flex; flex-direction: column; min-width: 28%; margin: 15px 8% 0 0; gap: 2px; }
+.home-metric span { color: var(--muted); font-size: 12px; }
+.home-metric b { font-size: 15px; }
+.home-chevron { position: absolute; top: 45%; right: 14px; padding: 0; border: 0; background: transparent; color: #819087; font-size: 27px; font-weight: 400; }
+.home-chevron:hover { background: transparent; color: var(--green); }
+.home-recommendations { display: grid; gap: 12px; }
+.home-recommendation { display: flex; align-items: center; justify-content: space-between; min-height: 82px; padding: 14px 18px; overflow: hidden; border-radius: 13px; color: #17352b; }
+.home-recommendation > div { display: grid; gap: 3px; }
+.home-recommendation b { font-size: 13px; }
+.home-recommendation span { font-size: 12px; opacity: .84; }
+.home-recommendation button { justify-self: start; margin-top: 5px; padding: 4px 11px; border-color: #ffffff88; background: #ffffff55; font-size: 11px; }
+.home-recommendation i { min-width: 52px; color: #fff9; font-size: 42px; font-style: normal; text-align: center; }
+.home-recommendation.cyan { background: linear-gradient(110deg, #16b6df, #178bd4); color: #fff; }
+.home-recommendation.violet { background: linear-gradient(110deg, #4133d6, #9b42dc); color: #fff; }
+.home-recommendation.lime { background: linear-gradient(110deg, #b4e79f, #f4e8a4); }
+.home-recommendation.gray { background: linear-gradient(110deg, #eef1ed, #d9e0db); }
+.home-recommendation.blue { background: linear-gradient(110deg, #2672dc, #174cc1); color: #fff; }
+.home-recommendation.deep-blue { background: linear-gradient(110deg, #0961cf, #2421a2); color: #fff; }
+@media (max-width: 1050px) {
+  .home-dashboard-top { display: block; }
+  .home-subscription { margin-top: 12px; }
+  .home-dashboard-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  .home-promo-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-promo-tile { min-height: 92px; }
+  .home-metric { min-width: 40%; margin-right: 4%; }
+  .home-recommendation { min-height: 90px; padding: 12px; }
+}
