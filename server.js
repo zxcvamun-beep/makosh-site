@@ -262,6 +262,8 @@ function pointsEligibleItem(item) {
 }
 
 function calculateOrderPoints(items, redeemedPoints) {
+  // Любое списание баллов отключает начисление за весь заказ.
+  if (Number(redeemedPoints) > 0) return 0;
   const eligible = Array.isArray(items)
     ? items.reduce((sum, item) => {
         const price = Number(item?.price) || 0;
