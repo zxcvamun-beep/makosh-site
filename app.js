@@ -130,15 +130,10 @@ const api = async (path, body, revision, method = body ? "POST" : "GET") => {
     method,
     headers,
     credentials: "omit",
-    redirect: path === "login" ? "error" : "follow",
     body: body ? JSON.stringify(body) : undefined,
     // Вход не должен оставлять кнопку заблокированной при недоступном API.
     signal: AbortSignal.timeout(path === "login" ? 15000 : 100000),
-  }).catch((err) => {
-    if (path === "login") {
-      if (err.name === "TimeoutError") throw Error("Сервер не ответил за 15 секунд. Проверьте /api/health.");
-      throw Error("Не удалось выполнить запрос входа. Проверьте адрес API, CORS и перенаправления.");
-    }
+  }).catch(() => {
     throw Error("Сервер недоступен. Проверьте подключение.");
   });
   const data = await response.json().catch(() => ({}));
@@ -259,12 +254,6 @@ document.addEventListener("click", async (e) => {
   }
 });
 for (const el of document.querySelectorAll(".brand")) el.innerHTML = icon("Wheat") + "Макошь";
-// До загрузки конфигурации форма отключена, чтобы исключить обычную отправку.
-if (typeof window.API !== "string" || !/^https?:\/\//.test(window.API) ||
-    new URL(window.API).origin !== window.API) {
-  $("#authError").textContent = "Не удалось загрузить адрес API. Проверьте /admin/config.js и SITE_ORIGIN.";
-  throw new Error("Некорректная конфигурация /admin/config.js");
-}
 $(".photo img").src = API + "/assets/hero.jpg";
 $(".site").href = API;
 $(".site").innerHTML = icon("Store") + "Открыть сайт" + icon("ExternalLink");
@@ -462,11 +451,6 @@ $("#auth").onsubmit = async (e) => {
       password,
       staff: true,
     });
-    if (!result?.user || typeof result.user.name !== "string" ||
-        !["admin", "operator", "editor"].includes(result.user.role) ||
-        typeof result.token !== "string" || !/^[a-f0-9]{64}$/.test(result.token)) {
-      throw Error("Некорректный ответ /api/login. Ожидается JSON с данными сотрудника и токеном.");
-    }
     token = result.token;
     me = result.user;
     if (admin() || me.role === "operator") orderBell.start($(".heading"));
@@ -477,8 +461,7 @@ $("#auth").onsubmit = async (e) => {
     $("#login").hidden = true;
     route();
   } catch (e) {
-    if (token) signOut(e.message);
-    else $("#authError").textContent = e.message;
+    $("#authError").textContent = e.message;
   } finally {
     loginBusy = false;
     b.disabled = false;
@@ -1328,7 +1311,3 @@ function audit() {
         .join("")
   );
 }
-
-// Активируем форму только после завершения инициализации всей панели.
-for (const field of $("#auth").querySelectorAll("input, button")) field.disabled = false;
-$("#authError").textContent = "";
