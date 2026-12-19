@@ -1136,7 +1136,8 @@ async function route(req, res, pathname) {
   if (req.method === "GET" && pathname === "/api/orders/me") {
     const sess = getSessionUser(req);
     if (!sess) return send(res, 401, { error: "Требуется вход." });
-    const orders = readOrders()
+    const allOrders = readOrders();
+    const orders = allOrders
       .filter((o) => o.userId === sess.user.id || (o.userEmail && o.userEmail === sess.user.email))
       .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
       .slice(0, 50)
@@ -1150,7 +1151,7 @@ async function route(req, res, pathname) {
         address: o.address,
         status: normalizeOrderStatus(o.status),
       }));
-    return send(res, 200, { orders });
+    return send(res, 200, { orders, loyalty: loyaltyForUser(sess.user, allOrders) });
   }
 
   // User cancels own order
