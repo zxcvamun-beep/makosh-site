@@ -583,7 +583,7 @@ async function load(silent = false) {
       if (me.role === "editor") next.news = await get("news");
       else {
         const [orders, users] = await Promise.all([
-          get("orders?board=" + boardView + "&limit=" + boardLimit), get("users")
+          get("orders?board=" + boardView + "&limit=" + boardLimit + "&period=" + encodeURIComponent(period)), get("users")
         ]);
         next = { orders: normalizeOrderData(orders), users };
       }
@@ -699,21 +699,42 @@ function dashboard() {
   const turnover = Number(data.site?.turnover) || 0;
   const ordersCount = Number(data.site?.orderCount) || 0;
   const returns = Number(data.site?.returns) || 0;
+  const periodLabels = { day: "День", week: "Неделя", month: "Месяц", halfyear: "Полгода", year: "Год" };
+  const selectedPeriod = periodLabels[period] ? period : "month";
+  const periodStart = new Date();
+  if (selectedPeriod === "day") periodStart.setHours(0, 0, 0, 0);
+  else if (selectedPeriod === "week") {
+    periodStart.setHours(0, 0, 0, 0);
+    const weekday = periodStart.getDay() || 7;
+    periodStart.setDate(periodStart.getDate() - weekday + 1);
+  } else if (selectedPeriod === "month") periodStart.setDate(1), periodStart.setHours(0, 0, 0, 0);
+  else if (selectedPeriod === "halfyear") {
+    periodStart.setHours(0, 0, 0, 0);
+    periodStart.setDate(1);
+    periodStart.setMonth(periodStart.getMonth() - 5);
+  } else {
+    periodStart.setMonth(0, 1);
+    periodStart.setHours(0, 0, 0, 0);
+  }
   const newUsers = users.filter((item) => {
     const created = new Date(item.createdAt || 0);
-    return Number.isFinite(created.getTime()) && created.toDateString() === new Date().toDateString();
+    return Number.isFinite(created.getTime()) && created >= periodStart;
   }).length;
+  const clients = Number(data.site?.clients) || new Set((data.orders || []).map((order) => order.userId || order.userEmail).filter(Boolean)).size;
   const metric = (label, value) => `<div class="home-metric"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
   const statBlock = (iconName, title, body, extra = "") =>
     `<article class="home-stat-block"><div class="home-stat-heading">${icon(iconName)}<span>${esc(title)}</span>${extra}</div>${body}</article>`;
+  const periodTabs = `<div class="dashboard-period-tabs" role="tablist" aria-label="Период дашборда">${Object.entries(periodLabels).map(([key, label]) => `<button type="button" class="${key === selectedPeriod ? "selected" : ""}" data-action="dashboardPeriod" data-id="${key}" role="tab" aria-selected="${key === selectedPeriod}">${label}</button>`).join("")}</div>`;
   return `<section class="home-dashboard home-dashboard-only">
+      <div class="home-section-heading dashboard-heading"><h2>Статистика</h2><span>За ${esc(periodLabels[selectedPeriod].toLowerCase())}</span></div>
+      ${periodTabs}
       <div class="home-statistics">
-        <div class="home-section-heading"><h2>Статистика</h2><span>Сегодня</span></div>
         ${statBlock("Banknote", "Финансы", metric("Оборот", rub(turnover)) + metric("Доход", rub(turnover)) + metric("Скидки", rub(0) + " (0%)"))}
-        ${statBlock("Users", "Покупатели", metric("Всего", users.length) + metric("Новые", newUsers) + metric("Оцифрованные", users.length), '<button class="home-chevron" type="button" aria-label="Открыть покупателей">›</button>')}
-        ${statBlock("RefreshCw", "Операции", metric("Покупки на кассе", 0) + metric("Заказы", ordersCount) + metric("Возвраты", returns), '<button class="home-chevron" type="button" aria-label="Открыть операции">›</button>')}
-        ${statBlock("UserRound", "Клиенты", metric("Всего", users.length), '<button class="home-chevron" type="button" aria-label="Открыть клиентов">›</button>')}
+        ${statBlock("Users", "Покупатели", metric("Всего за период", clients) + metric("Новые", newUsers) + metric("Всего на сайте", users.length), '<button class="home-chevron" type="button" aria-label="Открыть покупателей">›</button>')}
+        ${statBlock("RefreshCw", "Операции", metric("Покупки", data.site?.purchases || 0) + metric("Заказы", ordersCount) + metric("Возвраты", returns), '<button class="home-chevron" type="button" aria-label="Открыть операции">›</button>')}
+        ${statBlock("UserRound", "Клиенты", metric("Заказавших", clients), '<button class="home-chevron" type="button" aria-label="Открыть клиентов">›</button>')}
       </div>
+      ${orderTable(data, "Заказы за выбранный период")}
   </section>`;
 }
 function quickAccess() {
@@ -1334,6 +1355,11 @@ function userProfile() {
 
 actions.backClients = () => {
   location.hash = "#adminClients";
+};
+actions.dashboardPeriod = (id) => {
+  if (!["day", "week", "month", "halfyear", "year"].includes(id) || period === id) return;
+  period = id;
+  load();
 };
 actions.userTurnover = (id) => {
   if (["day", "week", "month", "halfyear", "year"].includes(id)) {

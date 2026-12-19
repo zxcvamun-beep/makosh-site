@@ -1014,3 +1014,13 @@ summary {
   .profile-turnover-tabs button { flex: 1 1 30%; }
   .order-detail-row { align-items: flex-start; }
 }
+
+.dashboard-heading { margin-bottom: 10px; }
+.dashboard-period-tabs { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 17px; }
+.dashboard-period-tabs button { padding: 8px 14px; border-radius: 999px; color: var(--muted); background: #fff; }
+.dashboard-period-tabs button.selected { color: #fff; background: var(--green); border-color: var(--green); }
+.dashboard-period-tabs button:hover { border-color: var(--green); }
+.home-dashboard-only > .card { margin-top: 16px; }
+@media (max-width: 700px) {
+  .dashboard-period-tabs button { flex: 1 1 28%; padding: 8px 9px; }
+}
