@@ -939,6 +939,28 @@ summary {
 .orders-table td > button { margin-right: 5px; padding: 7px 9px; }
 .orders-table td > button svg { width: 16px; height: 16px; }
 .orders-table tbody tr.item:hover { background: #f7faf6; }
+.loyalty-profile { padding: 21px; border: 1px solid var(--line); border-radius: 15px; background: #fff; box-shadow: 0 2px 3px #1f382704; }
+.loyalty-profile-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.loyalty-profile-heading h2 { margin: 0; font-size: 18px; }
+.loyalty-banner-list { display: grid; gap: 10px; }
+.loyalty-banner { display: flex; align-items: center; gap: 12px; padding: 13px 15px; border: 1px solid #e1e6e1; border-radius: 12px; background: #f7f9f6; }
+.loyalty-banner.active { border-color: #9ac9aa; background: linear-gradient(110deg, #edf8ef, #f8fbf6); box-shadow: 0 0 0 2px #1c5a4510; }
+.loyalty-banner.earned { background: #f2f7f1; }
+.loyalty-banner.locked { opacity: .78; }
+.loyalty-banner-mark { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 38px; border-radius: 11px; color: #78877e; background: #e5ebe5; }
+.loyalty-banner.active .loyalty-banner-mark { color: #fff; background: var(--green); }
+.loyalty-banner.earned .loyalty-banner-mark { color: #26734c; background: #d7eddd; }
+.loyalty-banner-mark svg { width: 19px; height: 19px; }
+.loyalty-banner-body { min-width: 0; flex: 1; }
+.loyalty-banner-title { display: flex; align-items: center; gap: 10px; }
+.loyalty-banner-title strong { font-size: 14px; }
+.loyalty-banner-title span { padding: 3px 8px; border-radius: 999px; color: #597263; background: #e7eee8; font-size: 11px; }
+.loyalty-banner.active .loyalty-banner-title span { color: #fff; background: var(--green); }
+.loyalty-banner-benefits { margin-top: 3px; color: var(--green); font-size: 12px; font-weight: 650; }
+.loyalty-banner-condition { margin-top: 3px; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.loyalty-progress { height: 5px; margin-top: 8px; overflow: hidden; border-radius: 999px; background: #dfe7df; }
+.loyalty-progress i { display: block; height: 100%; border-radius: inherit; background: var(--green); }
+.loyalty-progress-value { min-width: 37px; color: var(--green); font-size: 12px; text-align: right; }
 @media (max-width: 1050px) {
   .home-dashboard-top { display: block; }
   .home-subscription { margin-top: 12px; }
@@ -951,4 +973,10 @@ summary {
   .home-promo-tile { min-height: 92px; }
   .home-metric { min-width: 40%; margin-right: 4%; }
   .home-recommendation { min-height: 90px; padding: 12px; }
+  .loyalty-profile { padding: 15px; }
+  .loyalty-profile-heading { display: block; }
+  .loyalty-profile-heading .meta { display: block; margin-top: 4px; }
+  .loyalty-banner { align-items: flex-start; padding: 11px; }
+  .loyalty-banner-title { display: block; }
+  .loyalty-banner-title span { display: inline-block; margin: 4px 0 0; }
 }

@@ -1228,6 +1228,30 @@ actions.order = (id) => {
     (d) => mutate("orders/status", { orderId: id, status: d.status, expectedStatus: o.status })
   );
 };
+function loyaltyConditionText(condition) {
+  const type = { purchase_sum: "Сумма покупок", orders_count: "Количество заказов", points: "Баллы" }[condition.type] || condition.type;
+  const operator = { gte: "от", gt: "больше", lte: "до", lt: "меньше" }[condition.operator] || condition.operator;
+  const unit = condition.type === "points" ? "баллов" : condition.type === "orders_count" ? "заказов" : "₽";
+  return `${type} ${operator} ${Number(condition.value || 0).toLocaleString("ru-RU")} ${unit}`;
+}
+function loyaltyBanners(loyalty) {
+  const items = Array.isArray(loyalty?.certificates) ? loyalty.certificates : [];
+  if (!items.length) return "";
+  return `<section class="loyalty-profile"><div class="loyalty-profile-heading"><h2>Сертификаты и статусы</h2><span class="meta">Оборот клиента ${rub(loyalty.metrics?.turnover || 0)}</span></div>
+    <div class="loyalty-banner-list">${items.map((item) => {
+      const progress = Math.round(Math.max(0, Math.min(1, Number(item.progress) || 0)) * 100);
+      const active = item.id === loyalty.currentId;
+      const status = active ? "Текущий статус" : item.achieved ? "Получен" : "Следующий уровень";
+      return `<article class="loyalty-banner ${active ? "active" : item.achieved ? "earned" : "locked"}">
+        <div class="loyalty-banner-mark">${icon(item.achieved ? "CircleCheck" : "Ticket")}</div>
+        <div class="loyalty-banner-body"><div class="loyalty-banner-title"><strong>${esc(item.name)}</strong><span>${status}</span></div>
+          <div class="loyalty-banner-benefits">Скидка ${esc(item.discountPercent)}% · Списание ${esc(item.redemptionPercent)}%</div>
+          <div class="loyalty-banner-condition">${(item.conditions || []).map(loyaltyConditionText).map(esc).join(" или ")}</div>
+          <div class="loyalty-progress"><i style="width:${progress}%"></i></div>
+        </div><b class="loyalty-progress-value">${progress}%</b>
+      </article>`;
+    }).join("")}</div></section>`;
+}
 function clients() {
   return stack(
     filters("Имя, телефон или email", { "": "Все клиенты", yes: "Активные", no: "Заблокированные" }),
@@ -1264,6 +1288,7 @@ function userProfile() {
           info("Баллы", String(u.points || 0))
         )
     ),
+    loyaltyBanners(p.loyalty),
     card(
       "<h2>Все заказы клиента</h2>" +
         (p.orders || [])
