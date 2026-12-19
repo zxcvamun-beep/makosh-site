@@ -467,6 +467,24 @@ footer { margin-top: auto; flex-shrink: 0; }
 .public-certificate-percent{min-width:34px;color:var(--gold2);font-size:11px;text-align:right}
 @media(max-width:650px){.public-loyalty-heading{display:block}.public-loyalty-heading span{display:block;margin-top:5px}.public-certificate{align-items:flex-start;padding:11px}.public-certificate-title{display:block}.public-certificate-title span{display:inline-block;margin-top:4px}}
 </style>
+<style id="image-layout-rules">
+/* Изображения заполняют свои области без искажения пропорций. */
+.hero-visual { aspect-ratio: 3 / 2; height: auto; min-height: 390px; }
+.hero-visual img { inset: 15px 0 0 20px; width: calc(100% - 20px); height: calc(100% - 25px); object-fit: cover; }
+.promo img { aspect-ratio: 8 / 5; height: auto; min-height: 0; object-fit: cover; }
+.news-card img { width: 100%; height: 280px; object-fit: cover; }
+.food .food-media { aspect-ratio: 1 / 1; height: 240px; }
+.food .food-media img { width: 100%; height: 100%; object-fit: contain; }
+@media (max-width: 760px) {
+  .hero-visual { min-height: 295px; }
+  .hero-visual img { height: calc(100% - 25px); }
+  .promo img { aspect-ratio: 3 / 2; }
+  .news-card img { height: 220px; }
+}
+@media (max-width: 520px) {
+  .food .food-media { height: 155px; }
+}
+</style>
 </head>
 <body>
 <div id="newsToast" class="news-toast" hidden>

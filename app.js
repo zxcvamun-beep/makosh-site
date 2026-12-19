@@ -1064,13 +1064,17 @@ function modifier(m = {}) {
 }
 actions.drop = (_, b) => b.closest(".modifier").remove();
 actions.extra = () => $("#modifiers").insertAdjacentHTML("beforeend", modifier());
-function photo(value) {
+function photo(value, kind = "menu") {
+  const guidance = kind === "news"
+    ? "Рекомендуемый размер 1200×675 px · соотношение 16:9. Изображение заполняет карточку новости."
+    : "Рекомендуемый размер 800×800 px · соотношение 1:1. Блюдо останется целиком в квадратной области карточки.";
   return stack(
     row(
       thumb(value) +
         `<div class="fill">${input("url", "Ссылка HTTPS или путь assets/", value?.startsWith("data:") ? "" : value, "text", 'maxlength="2048"')}</div>`
     ),
     '<label>Загрузить фото до 4 МБ<input type="file" name="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>',
+    `<small class="image-guidance">${guidance}</small>`,
     value ? checkbox("remove", "Убрать текущее фото", false) : ""
   );
 }
@@ -1170,7 +1174,7 @@ actions.news = (id) => {
       area("body", "Текст новости", x.body) +
       btn("aiNews", "Проверить текст с ИИ", "Sparkles") +
       '<div id="review" hidden></div>' +
-      photo(x.image) +
+      photo(x.image, "news") +
       checkbox("published", "Опубликовать на сайте", x.published ?? Boolean(id)),
     async (d) =>
       mutate(
@@ -1520,13 +1524,15 @@ actions.send = (id) => {
     "Поставить в очередь"
   );
 };
-function safeHex(value, fallback) { return /^#[0-9a-f]{6}$/i.test(String(value || "")) ? value : fallback; }
+function safeHex(value, fallback) { return /^#[0-9a-f]{6}$/i.test(String(value || "")) ? String(value) : fallback; }
 function settingsPreviewMarkup(c = {}) {
   const heroImage = c.heroImage || "assets/hero.jpg";
   const loyaltyImage = c.loyaltyImage || "assets/story.jpg";
+  const eyebrowColor = safeHex(c.heroEyebrowColor, "#153f30");
+  const titleColor = safeHex(c.heroTitleColor, "#000000");
   return `<div class="settings-preview-site">
     <div class="settings-preview-hero" style="background-image:linear-gradient(90deg,#153f30e8 0%,#153f3090 48%,#153f301f 100%),url('${img(heroImage)}')">
-      <div class="settings-preview-hero-copy"><span style="color:${safeHex(c.heroEyebrowColor, "#153f30")}">${esc(c.heroEyebrow || "Подзаголовок первого экрана")}</span><h3 style="color:${safeHex(c.heroTitleColor, "#000000")}">${esc(c.heroTitle || "Макошь")}</h3><p>${esc(c.heroDescription || "Описание главной страницы появится здесь.")}</p><button type="button">Заказать на сайте →</button></div>
+      <div class="settings-preview-hero-copy"><span style="color:${eyebrowColor} !important">${esc(c.heroEyebrow || "Подзаголовок первого экрана")}</span><h3 style="color:${titleColor} !important">${esc(c.heroTitle || "Макошь")}</h3><p>${esc(c.heroDescription || "Описание главной страницы появится здесь.")}</p><button type="button">Заказать на сайте →</button></div>
     </div>
     <div class="settings-preview-loyalty"><img src="${img(loyaltyImage)}" alt=""><div><small>Бонусная программа</small><h3>${esc(c.loyaltyTitle || "Условия бонусной программы")}</h3><p>${esc(c.loyaltyDescription || "Описание бонусной программы появится здесь.")}</p></div></div>
     <div class="settings-preview-contact"><b>Контакты</b><span>${esc([c.contactAddress, c.contactHours, c.contactPhone].filter(Boolean).join(" · ") || "Адрес, часы работы и телефон")}</span></div>
@@ -1560,11 +1566,16 @@ function refreshSettingsPreview() {
 function settings() {
   const i = state.integrations;
   const c = state.content || {};
-  const cmsImage = (key, title, value) =>
-    stack(
+  const cmsImage = (key, title, value) => {
+    const guidance = key === "heroImage"
+      ? "Рекомендуемый размер 1200×800 px · соотношение 3:2. Изображение заполняет первый экран, края могут слегка обрезаться."
+      : "Рекомендуемый размер 1200×750 px · соотношение 8:5. Изображение заполняет блок бонусной программы, края могут слегка обрезаться.";
+    return stack(
       thumb(value) + input(key + "Url", title + " · ссылка", value, "text", 'maxlength="2048"'),
-      `<label>${title} · загрузить до 4 МБ<input type="file" name="${key}File" accept="image/png,image/jpeg,image/webp,image/gif"></label>`
+      `<label>${title} · загрузить до 4 МБ<input type="file" name="${key}File" accept="image/png,image/jpeg,image/webp,image/gif"></label>`,
+      `<small class="image-guidance">${guidance}</small>`
     );
+  };
   return grid(
     card(
       `<form class="settings-editor-form">` + stack(

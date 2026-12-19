@@ -1055,3 +1055,28 @@ summary {
   .settings-preview-contact { display: block; }
   .settings-preview-contact span { display: block; margin-top: 5px; text-align: left; }
 }
+
+/* Рекомендации и размеры изображений в редакторе контента. */
+.image-guidance {
+  display: block;
+  margin-top: -6px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.settings-preview-hero {
+  aspect-ratio: 3 / 2;
+  min-height: 0;
+}
+.settings-preview-hero-copy > span,
+.settings-preview-hero-copy h3 {
+  transition: color .16s ease;
+}
+.settings-preview-loyalty img {
+  aspect-ratio: 8 / 5;
+  height: auto;
+}
+@media (max-width: 600px) {
+  .settings-preview-hero { aspect-ratio: 4 / 3; }
+  .settings-preview-loyalty img { aspect-ratio: 3 / 2; }
+}
