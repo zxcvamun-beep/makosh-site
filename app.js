@@ -1238,7 +1238,7 @@ function operations() {
   return stack(
     row(filters("Заказ, клиент или телефон", { "": "Все статусы", ...statuses }) + select("period", "Период", periods, period), "period-picker"),
     orderTable({ orders }, "Все заказы"),
-    "<small>Показаны последние 200 заказов за выбранный период.</small>"
+    "<small>Показаны все заказы за выбранный период.</small>"
   );
 }
 actions.order = (id) => {
