@@ -1228,9 +1228,12 @@ async function route(req, res, pathname) {
     return servePanel(req, res, pathname.slice(6), site);
   }
   // Static
-  const relative = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+  // Главная хранится отдельно от админского index.html.
+  // Это защищает сайт от старых архивов, где index.html ошибочно заменяли
+  // страницей входа в панель.
+  const relative = pathname === "/" ? "site.html" : pathname.replace(/^\/+/, "");
   if (
-    !/^(?:index\.html|(?:assets\/)?[\w/-]+\.(?:jpg|jpeg|png|webp))$/i.test(relative) ||
+    !/^(?:index\.html|site\.html|(?:assets\/)?[\w/-]+\.(?:jpg|jpeg|png|webp))$/i.test(relative) ||
     (relative.includes("/") && !relative.startsWith("assets/"))
   ) {
     res.writeHead(404);
