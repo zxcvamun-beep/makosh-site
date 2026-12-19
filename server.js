@@ -261,9 +261,7 @@ function pointsEligibleItem(item) {
   return !/напит|drink|вода|сок|лимонад|кофе|чай/i.test(`${item?.cat || ""} ${item?.name || ""}`);
 }
 
-function calculateOrderPoints(items, redeemedPoints) {
-  // Любое списание баллов отключает начисление за весь заказ.
-  if (Number(redeemedPoints) > 0) return 0;
+function calculateOrderPoints(items) {
   const eligible = Array.isArray(items)
     ? items.reduce((sum, item) => {
         const price = Number(item?.price) || 0;
@@ -271,7 +269,8 @@ function calculateOrderPoints(items, redeemedPoints) {
         return sum + (pointsEligibleItem(item) ? price * qty : 0);
       }, 0)
     : 0;
-  return Math.max(0, Math.floor(eligible - (Number(redeemedPoints) || 0)));
+  // Баллы начисляются за всю подходящую еду в каждом заказе.
+  return Math.max(0, Math.floor(eligible));
 }
 
 function findOrderOwner(order, users) {
@@ -282,10 +281,11 @@ function findOrderOwner(order, users) {
 
 function syncOrderPoints(order, users) {
   const owner = findOrderOwner(order, users);
-  const current = Math.max(0, Math.floor(Number(order.pointsApplied) || 0));
+  const current = Math.floor(Number(order.pointsApplied) || 0);
   const earned = Math.max(0, Math.floor(Number(order.pointsEarned) || 0));
+  const redeemed = Math.max(0, Math.floor(Number(order.redeemedPoints) || 0));
   const active = !["cancelled", "returned"].includes(normalizeOrderStatus(order.status));
-  const desired = owner && customer(owner) && active ? earned : 0;
+  const desired = owner && customer(owner) && active ? earned - redeemed : 0;
   const delta = desired - current;
   if (owner && delta) owner.points = Math.max(0, Math.floor(Number(owner.points) || 0) + delta);
   order.pointsApplied = desired;
@@ -1200,7 +1200,8 @@ async function route(req, res, pathname) {
         return send(res, 401, { error: "Для оформления заказа зарегистрируйтесь или войдите в аккаунт." });
       if (!control.config().acceptOrders) fail(409, "Приём заказов временно приостановлен.");
       const { normalized, total, payable, redeemedPoints } = catalog.quote(body, sess.user);
-      const earnedPoints = calculateOrderPoints(normalized, redeemedPoints);
+      const earnedPoints = calculateOrderPoints(normalized);
+      const pointsDelta = earnedPoints - redeemedPoints;
       const users = readUsers().map((u) => ({ ...u }));
       const owner = users.find((u) => String(u.id) === String(sess.user.id));
       const phone = body.phone
@@ -1227,7 +1228,7 @@ async function route(req, res, pathname) {
         payable,
         paymentType: String(body.paymentType || "Картой при получении").slice(0, 80),
         pointsEarned: earnedPoints,
-        pointsApplied: owner && customer(owner) ? earnedPoints : 0,
+        pointsApplied: owner && customer(owner) ? pointsDelta : 0,
         address: String(body.address || "")
           .trim()
           .slice(0, 300),
@@ -1242,7 +1243,7 @@ async function route(req, res, pathname) {
       orders.push(order);
       await writeOrders(orders);
       if (owner && customer(owner)) {
-        owner.points = Math.max(0, Math.floor(Number(owner.points) || 0) + earnedPoints);
+        owner.points = Math.max(0, Math.floor(Number(owner.points) || 0) + pointsDelta);
         await writeUsers(users);
       }
       return send(res, 201, {
