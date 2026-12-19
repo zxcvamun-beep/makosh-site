@@ -928,6 +928,13 @@ function boardError(message) {
     alert.textContent = message;
   } else toast(message);
 }
+content.addEventListener("input", (e) => {
+  if (page === "adminSettings" && e.target.closest(".settings-editor-form")) refreshSettingsPreview();
+});
+content.addEventListener("change", (e) => {
+  if (page === "adminSettings" && e.target.closest(".settings-editor-form")) refreshSettingsPreview();
+});
+
 content.addEventListener("click", (e) => {
   const promo = e.target.closest("[data-dashboard-action]");
   if (promo) {
@@ -1515,6 +1522,41 @@ actions.send = (id) => {
     "Поставить в очередь"
   );
 };
+function settingsPreviewMarkup(c = {}) {
+  const heroImage = c.heroImage || "assets/hero.jpg";
+  const loyaltyImage = c.loyaltyImage || "assets/story.jpg";
+  return `<div class="settings-preview-site">
+    <div class="settings-preview-hero" style="background-image:linear-gradient(90deg,#153f30e8 0%,#153f3090 48%,#153f301f 100%),url('${img(heroImage)}')">
+      <div class="settings-preview-hero-copy"><span>${esc(c.heroEyebrow || "Подзаголовок первого экрана")}</span><h3>${esc(c.heroTitle || "Макошь")}</h3><p>${esc(c.heroDescription || "Описание главной страницы появится здесь.")}</p><button type="button">Заказать на сайте →</button></div>
+    </div>
+    <div class="settings-preview-loyalty"><img src="${img(loyaltyImage)}" alt=""><div><small>Бонусная программа</small><h3>${esc(c.loyaltyTitle || "Условия бонусной программы")}</h3><p>${esc(c.loyaltyDescription || "Описание бонусной программы появится здесь.")}</p></div></div>
+    <div class="settings-preview-contact"><b>Контакты</b><span>${esc([c.contactAddress, c.contactHours, c.contactPhone].filter(Boolean).join(" · ") || "Адрес, часы работы и телефон")}</span></div>
+  </div>`;
+}
+function refreshSettingsPreview() {
+  const form = content.querySelector(".settings-editor-form");
+  const preview = $("#settingsPreview");
+  if (!form || !preview) return;
+  const value = (name) => form.elements[name]?.value || "";
+  const next = {
+    heroEyebrow: value("heroEyebrow"), heroTitle: value("heroTitle"), heroDescription: value("heroDescription"),
+    heroImage: value("heroImageUrl") || state.content?.heroImage, loyaltyTitle: value("loyaltyTitle"),
+    loyaltyDescription: value("loyaltyDescription"), loyaltyImage: value("loyaltyImageUrl") || state.content?.loyaltyImage,
+    contactAddress: value("contactAddress"), contactHours: value("contactHours"), contactPhone: value("contactPhone"),
+  };
+  preview.innerHTML = settingsPreviewMarkup(next);
+  const heroFile = form.elements.heroImageFile?.files?.[0];
+  const loyaltyFile = form.elements.loyaltyImageFile?.files?.[0];
+  for (const [file, selector] of [[heroFile, ".settings-preview-hero"], [loyaltyFile, ".settings-preview-loyalty img"]]) {
+    if (!file || !file.type.startsWith("image/")) continue;
+    const url = URL.createObjectURL(file);
+    const node = preview.querySelector(selector);
+    if (node) {
+      if (selector.endsWith("hero")) node.style.backgroundImage = `linear-gradient(90deg,#153f30e8 0%,#153f3090 48%,#153f301f 100%),url('${url}')`;
+      else node.src = url;
+    }
+  }
+}
 function settings() {
   const i = state.integrations;
   const c = state.content || {};
@@ -1525,8 +1567,8 @@ function settings() {
     );
   return grid(
     card(
-      stack(
-        "<h2>Основной сайт</h2>",
+      `<form class="settings-editor-form">` + stack(
+        "<h2>Главная страница сайта</h2>",
         area("notice", "Объявление над содержимым сайта", state.notice, 300),
         checkbox("acceptOrders", "Принимать заказы", state.acceptOrders),
         "<h2>Контент витрины</h2>",
@@ -1541,8 +1583,11 @@ function settings() {
         input("contactPhone", "Телефон", c.contactPhone),
         input("contactHours", "Часы работы", c.contactHours),
         input("bookingHint", "Подсказка для бронирования", c.bookingHint),
-        btn("settings", "Сохранить", "Check", "", "primary")
-      )
+        btn("settings", "Сохранить изменения", "Check", "", "primary")
+      ) + `</form>`
+    ),
+    card(
+      `<div class="settings-preview-heading"><div><h2>Предпросмотр главной страницы</h2><p class="hint">Изменения отображаются здесь сразу, но на сайте появятся после сохранения.</p></div><span class="settings-preview-badge">Live preview</span></div><div id="settingsPreview">${settingsPreviewMarkup(c)}</div>`
     ),
     card(
       "<h2>Интеграции</h2>" +
@@ -1574,7 +1619,7 @@ async function readCmsImage(form, key, old) {
   });
 }
 actions.settings = async () => {
-  const form = content.querySelector(".card");
+  const form = content.querySelector(".settings-editor-form");
   const c = state.content || {};
   await mutate(
     "settings",
