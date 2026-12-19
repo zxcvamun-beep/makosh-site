@@ -980,3 +980,37 @@ summary {
   .loyalty-banner-title { display: block; }
   .loyalty-banner-title span { display: inline-block; margin: 4px 0 0; }
 }
+
+.profile-turnover { margin-top: 20px; padding: 16px; border: 1px solid var(--line); border-radius: 13px; background: #f7faf6; }
+.profile-turnover-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.profile-turnover-heading h3 { margin: 0; }
+.profile-turnover-heading strong { color: var(--green); font-size: 24px; }
+.profile-turnover-tabs { display: flex; flex-wrap: wrap; gap: 7px; }
+.profile-turnover-tabs button { padding: 7px 11px; border-radius: 999px; font-size: 12px; }
+.profile-turnover-tabs button.selected { color: #fff; background: var(--green); border-color: var(--green); }
+.user-loyalty-editor { display: grid; gap: 13px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.user-loyalty-editor h3 { margin: 0; }
+.user-loyalty-editor .primary { justify-self: start; }
+.order-detail { display: grid; gap: 0; }
+.order-detail-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -4px 0 14px; color: var(--muted); font-size: 12px; }
+.order-detail-status b { padding: 5px 10px; border-radius: 999px; color: var(--green); background: #e3f0e7; font-size: 12px; }
+.order-detail-section { padding: 16px 0; border-top: 1px solid var(--line); }
+.order-detail-section h3 { margin-bottom: 10px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.order-detail-total, .order-detail-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 6px 0; }
+.order-detail-total { font-size: 16px; }
+.order-detail-total strong { font-size: 18px; }
+.order-detail-item { padding: 5px 0 10px; color: var(--ink); font-size: 14px; }
+.order-detail-row.muted { color: var(--muted); }
+.order-detail-row.strong { margin-top: 5px; padding-top: 11px; border-top: 1px solid #edf0ed; font-size: 15px; }
+.order-detail-row.bonus { color: #5967ab; }
+.order-detail-name { margin-bottom: 3px; font-size: 16px; font-weight: 650; }
+.order-detail-client { display: flex; align-items: center; gap: 11px; margin-bottom: 12px; }
+.order-detail-avatar { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; color: var(--green); background: #dcefe5; font-weight: 700; }
+.order-detail-client p { margin-top: 2px; }
+.order-detail-section > p { white-space: pre-line; }
+@media (max-width: 600px) {
+  .profile-turnover-heading { align-items: flex-start; flex-direction: column; }
+  .profile-turnover-heading strong { font-size: 21px; }
+  .profile-turnover-tabs button { flex: 1 1 30%; }
+  .order-detail-row { align-items: flex-start; }
+}

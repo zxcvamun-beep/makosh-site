@@ -113,7 +113,8 @@ let token = "",
   thread = "",
   busy = false,
   period = "month",
-  profileId = "";
+  profileId = "",
+  userTurnoverPeriod = "month";
 const admin = () => me?.role === "admin";
 const allowed = ([, , , role]) => admin() || role === "*" || role === me?.role;
 const api = async (path, body, revision, method = body ? "POST" : "GET") => {
@@ -531,6 +532,7 @@ function route() {
   boardLimit = 50;
   const hash = location.hash.slice(1);
   profileId = hash.startsWith("adminUser/") ? decodeURIComponent(hash.slice("adminUser/".length)) : "";
+  if (!profileId) userTurnoverPeriod = "month";
   const current = profileId
     ? ["adminUser", "Профиль клиента", "UserRound", "operator"]
     : pages.find((p) => p[0] === hash && allowed(p)) || pages[0];
@@ -1218,16 +1220,38 @@ actions.order = (id) => {
     ? state.orders.orders
     : page === "adminUser" ? state.orders : state.orders;
   const o = find(source || [], id);
+  if (!o) return toast("Заказ не найден");
+  const total = Number(o.total) || 0;
+  const payable = Number(o.payable ?? total) || 0;
+  const redeemed = Number(o.redeemedPoints) || 0;
+  const earned = Number(o.pointsEarned) || 0;
+  const benefit = Math.max(0, total - payable);
+  const benefitPercent = total ? (benefit / total * 100).toFixed(2).replace(".00", "") : "0";
+  const itemRows = String(o.items || "Состав заказа не указан").split(/,\s*/).map((item) =>
+    `<div class="order-detail-item"><span>${esc(item)}</span></div>`
+  ).join("");
+  const body = `<div class="order-detail">
+    <div class="order-detail-status"><span>Заказ № ${esc(id.slice(0, 8))}</span><b>${esc(statuses[o.status] || o.status || "Новый")}</b></div>
+    <section class="order-detail-section"><h3>Тип оплаты</h3><div class="order-detail-total"><b>${esc(o.paymentType || "Картой при получении")}</b><strong>${rub(payable)}</strong></div></section>
+    <section class="order-detail-section"><h3>Детали оплаты</h3>
+      ${itemRows}
+      <div class="order-detail-row"><span>Всего товаров на сумму</span><b>${rub(total)}</b></div>
+      <div class="order-detail-row muted"><span>Выгода клиента${benefit ? ` (${benefitPercent}%)` : ""}</span><b>${benefit ? rub(benefit) : "—"}</b></div>
+      <div class="order-detail-row muted"><span>Баллы</span><b>${redeemed ? "−" + rub(redeemed) : "—"}</b></div>
+      <div class="order-detail-row strong"><span>Сумма заказа</span><b>${rub(payable)}</b></div>
+    </section>
+    <section class="order-detail-section"><div class="order-detail-row strong"><span>Итого к оплате</span><b>${rub(payable)}</b></div><div class="order-detail-row bonus"><span>Бонусов клиенту</span><b>✪ ${rub(earned)}</b></div></section>
+    <section class="order-detail-section"><h3>Получатель</h3><p class="order-detail-name">${esc(o.userName || "Гость")}</p><p class="meta">${esc(o.phone || o.userEmail || "Контакты не указаны")}</p></section>
+    <section class="order-detail-section"><h3>Клиент</h3><div class="order-detail-client"><span class="order-detail-avatar">${esc((o.userName || "Г").slice(0, 1).toUpperCase())}</span><div><b>${esc(o.userName || "Гость")}</b><p class="meta">${esc(o.phone || o.userEmail || "Контакты не указаны")}</p></div></div>${o.userId ? btn("client", "Открыть профиль клиента", "UserRound", o.userId) : ""}</section>
+    <section class="order-detail-section"><h3>Доставка и комментарий</h3><p>${esc(o.address || "Адрес не указан")}</p>${o.comment ? `<p class="meta">${esc(o.comment)}</p>` : ""}</section>
+  </div>`;
   popup(
-    "Заказ № " + id.slice(0, 8),
-    info(o.userName, date(o.createdAt) + " · " + o.phone) +
-      (o.userId ? btn("client", "Профиль клиента", "UserRound", o.userId) : "") +
-      `<div class="text">${esc(o.address)}\n${esc(o.comment)}</div><p>${esc(o.items)}</p>` +
-      info("К оплате " + rub(o.payable), "Сумма " + rub(o.total) + " · Списано баллов " + o.redeemedPoints) +
-      select("status", "Статус", statuses, o.status),
+    "Открыть заказ № " + id.slice(0, 8),
+    body + select("status", "Статус заказа", statuses, o.status),
     (d) => mutate("orders/status", { orderId: id, status: d.status, expectedStatus: o.status })
   );
 };
+
 function loyaltyConditionText(condition) {
   const type = { purchase_sum: "Сумма покупок", orders_count: "Количество заказов", points: "Баллы" }[condition.type] || condition.type;
   const operator = { gte: "от", gt: "больше", lte: "до", lt: "меньше" }[condition.operator] || condition.operator;
@@ -1276,17 +1300,21 @@ function clients() {
 function userProfile() {
   const p = state;
   const u = p.user || {};
+  const turnoverPeriods = { day: "День", week: "Неделя", month: "Месяц", halfyear: "Полгода", year: "Год" };
+  const selectedPeriod = turnoverPeriods[userTurnoverPeriod] ? userTurnoverPeriod : "month";
+  const selectedTurnover = Number(p.turnover?.[selectedPeriod]) || 0;
+  const certificateItems = Array.isArray(p.loyalty?.certificates) ? p.loyalty.certificates : [];
+  const certificateOptions = options(
+    { "": "Автоматически по условиям", ...Object.fromEntries(certificateItems.map((item) => [item.id, item.name])) },
+    u.certificateId || ""
+  );
   return stack(
     row(btn("backClients", "Назад к клиентам", "ArrowLeft"), "title"),
     card(
       "<h2>" + esc(u.name || "Клиент") + "</h2>" +
         info(u.phone || u.email || "Контакты не указаны", "Регистрация " + date(u.createdAt)) +
-        grid(
-          info("Оборот за день", rub(p.turnover?.day || 0)),
-          info("Оборот за неделю", rub(p.turnover?.week || 0)),
-          info("Оборот за месяц", rub(p.turnover?.month || 0)),
-          info("Баллы", String(u.points || 0))
-        )
+        `<div class="profile-turnover"><div class="profile-turnover-heading"><h3>Оборот клиента</h3><strong>${rub(selectedTurnover)}</strong></div><div class="profile-turnover-tabs">${Object.entries(turnoverPeriods).map(([key, label]) => `<button type="button" class="${key === selectedPeriod ? "selected" : ""}" data-action="userTurnover" data-id="${key}">${label}</button>`).join("")}</div></div>` +
+        `<div class="user-loyalty-editor"><h3>Баллы и сертификат</h3><div class="grid"><label>Баллы на профиле<input id="userPointsEditor" type="number" min="0" step="1" value="${esc(u.points || 0)}"></label><label>Сертификат<select id="userCertificateEditor">${certificateOptions}</select></label></div><button type="button" class="primary" data-action="saveUserProfile" data-id="${esc(u.id)}">Сохранить баллы и сертификат</button><p class="meta">Пустой сертификат включает автоматический расчёт по условиям.</p></div>`
     ),
     loyaltyBanners(p.loyalty),
     card(
@@ -1303,8 +1331,28 @@ function userProfile() {
     )
   );
 }
+
 actions.backClients = () => {
   location.hash = "#adminClients";
+};
+actions.userTurnover = (id) => {
+  if (["day", "week", "month", "halfyear", "year"].includes(id)) {
+    userTurnoverPeriod = id;
+    paint();
+  }
+};
+actions.saveUserProfile = async (id, button) => {
+  const points = Number($("#userPointsEditor")?.value);
+  const certificateId = $("#userCertificateEditor")?.value || "";
+  if (!Number.isFinite(points) || points < 0) throw Error("Укажите корректное количество баллов.");
+  button.disabled = true;
+  try {
+    await api("admin/users/" + encodeURIComponent(id), { points: Math.floor(points), certificateId });
+    toast("Баллы и сертификат клиента обновлены");
+    await load();
+  } finally {
+    button.disabled = false;
+  }
 };
 actions.client = (id) => {
   if (id) location.hash = "#adminUser/" + encodeURIComponent(id);
