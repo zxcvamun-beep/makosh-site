@@ -1133,6 +1133,15 @@ async function route(req, res, pathname) {
     const auth = requireStaff();
     if (auth.error) return send(res, auth.error, { error: auth.msg });
     const url = new URL(req.url, "http://localhost");
+    if (url.searchParams.get("watch") === "1") {
+      const watchedOrders = readOrders()
+        .slice()
+        .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      return send(res, 200, {
+        total: watchedOrders.length,
+        latest: watchedOrders[0]?.id || null,
+      });
+    }
     const userId = url.searchParams.get("userId");
     const period = ["day", "week", "month", "halfyear", "year"].includes(url.searchParams.get("period"))
       ? url.searchParams.get("period")
