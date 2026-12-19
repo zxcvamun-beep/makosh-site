@@ -198,7 +198,8 @@ const img = (value) => {
   }
 };
 const thumb = (value) => (value ? `<img loading="lazy" class="thumb" src="${img(value)}" alt="">` : "");
-function popup(title, body, submit, label) {
+function popup(title, body, submit, label, variant = "") {
+  modal.className = variant;
   modal.innerHTML =
     row(`<h2>${esc(title)}</h2>${btn("close", "Закрыть", "X", "", "plain")}`, "title spread") +
     `<div class="inside">${submit ? `<form>${body}<div role="alert" class="error"></div>${save(label)}</form>` : body + '<div role="alert" class="error"></div>'}</div>`;
@@ -1159,27 +1160,37 @@ actions.deleteNews = (id) =>
   remove("news/" + encodeURIComponent(id), state.revision, find(state.items, id).title);
 actions.news = (id) => {
   const x = find(state.items, id) || {};
-  popup(
-    id ? "Изменить новость" : "Новая новость",
-    input("title", "Заголовок", x.title, "text", 'required maxlength="160"') +
-      area("body", "Текст новости", x.body) +
-      btn("aiNews", "Проверить текст с ИИ", "Sparkles") +
-      '<div id="review" hidden></div>' +
-      photo(x.image) +
-      checkbox("published", "Опубликовать на сайте", x.published ?? Boolean(id)),
-    async (d) =>
-      mutate(
-        "news",
-        { id, title: d.title, body: d.body, image: await picture(d, x.image), published: !!d.published },
-        state.revision
-      )
+  const title = id ? "Редактирование новости" : "Новая новость";
+  const body = `<div class="news-editor">
+    <div class="news-editor-intro"><span class="news-editor-kicker">${icon("Newspaper")} Публикация на сайте</span><h3>${id ? "Обновите новость для гостей" : "Создайте новую новость"}</h3><p>Добавьте заголовок, текст и обложку. Перед публикацией можно проверить текст с помощью ИИ.</p></div>
+    <div class="news-editor-grid">
+      <div class="news-editor-main">
+        <div class="news-editor-field">${input("title", "Заголовок новости", x.title, "text", 'required maxlength="160" placeholder="Например, Новое сезонное меню"')}</div>
+        <div class="news-editor-field">${area("body", "Текст новости", x.body, 4000)}</div>
+        <div class="news-editor-ai">${btn("aiNews", "Проверить текст с ИИ", "Sparkles")}<span>Проверка помогает улучшить подачу и убрать ошибки</span></div>
+        <div id="review" class="news-editor-review" hidden></div>
+      </div>
+      <aside class="news-editor-side">
+        <div class="news-editor-side-title"><span>Обложка</span><small>Необязательно</small></div>
+        <div class="news-editor-media">${photo(x.image)}</div>
+        <div class="news-editor-publish">${checkbox("published", "Показывать новость на сайте", x.published ?? Boolean(id))}<p>Черновик можно сохранить и опубликовать позже.</p></div>
+      </aside>
+    </div>
+  </div>`;
+  popup(title, body, async (d) =>
+    mutate(
+      "news",
+      { id, title: d.title, body: d.body, image: await picture(d, x.image), published: !!d.published },
+      state.revision
+    ), "Сохранить новость", "news-popup"
   );
 };
+
 async function ai(isNews) {
   const form = modal.querySelector("form"),
     d = Object.fromEntries(new FormData(form)),
     box = $("#review");
-  box.className = "hint";
+  box.classList.add("hint");
   box.hidden = false;
   box.textContent = "Подготовка ответа…";
   try {
@@ -1415,6 +1426,7 @@ actions.deleteMessage = async (id) => {
 };
 modal.addEventListener("close", () => {
   thread = "";
+  modal.className = "";
 });
 async function readThread() {
   const id = thread,
