@@ -679,6 +679,24 @@ function orderStatusShortcuts(data) {
   return `<div class="order-status-shortcuts" aria-label="Разделы заказов">${items.map(([view, title, count, group]) =>
     `<button type="button" class="order-status-shortcut order-status-${group}" data-view="${view}" data-order-group="${group}"><span>${esc(title)}</span><b>${count}</b></button>`).join("")}</div>`;
 }
+function orderTable(data, title = "Таблица заказов") {
+  const orders = Array.isArray(data?.orders) ? data.orders : [];
+  const rows = orders.map((o) => {
+    const status = statuses[o.status] || o.status || "Новый";
+    const search = [o.id, o.userName, o.userEmail, o.phone, o.items, status].filter(Boolean).join(" ");
+    return `<tr class="item" data-filter="${esc(search)}">
+      <td><strong>№ ${esc(String(o.id).slice(0, 8))}</strong><div class="meta">${esc(date(o.createdAt))}</div></td>
+      <td><strong>${esc(o.userName || "Гость")}</strong><div class="meta">${esc(o.phone || o.userEmail || "")}</div></td>
+      <td class="orders-table-items">${esc(o.items || "Состав заказа не указан")}</td>
+      <td><strong>${esc(rub(o.payable ?? o.total ?? 0))}</strong></td>
+      <td>${pill(status, !["returned", "cancelled"].includes(o.status))}</td>
+      <td>${o.userId ? btn("client", "Профиль клиента", "UserRound", o.userId) : ""}${btn("order", "Открыть", "ChevronRight", o.id)}</td>
+    </tr>`;
+  }).join("");
+  return card(`<div class="orders-table-heading"><h2>${esc(title)}</h2><span class="meta">${orders.length} записей</span></div>
+    <div class="orders-table-scroll"><table class="orders-table"><thead><tr><th>Заказ</th><th>Клиент</th><th>Состав</th><th>Сумма</th><th>Статус</th><th></th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="6">${empty("Заказов пока нет", "ClipboardList")}</td></tr>`}</tbody></table>${rows ? noMatch : ""}</div>`);
+}
 const certificateTypes = {
   purchase_sum: "Сумма покупок",
   orders_count: "Количество заказов",
@@ -1128,6 +1146,7 @@ function orders() {
       orderStatusShortcuts(data),
       '<div class="ob-summary">' + stats(overview) + "</div>",
       orderBoard(data, boardView, boardLimit, esc, true, false),
+      orderTable(data, "Текущие заказы"),
       quickAccess()
     );
   }
@@ -1138,24 +1157,7 @@ function operations() {
   const orders = Array.isArray(state.orders?.orders) ? state.orders.orders : [];
   return stack(
     row(filters("Заказ, клиент или телефон", { "": "Все статусы", ...statuses }) + select("period", "Период", periods, period), "period-picker"),
-    card(
-      `<h2>Все заказы</h2>` +
-      orders.map((o) =>
-        filtered(
-          o.status,
-          row(
-            info(
-              "№ " + o.id.slice(0, 8) + " · " + (o.userName || "Гость"),
-              date(o.createdAt) + " · " + (o.phone || "")
-            ) +
-              pill(statuses[o.status] || o.status, !["returned", "cancelled"].includes(o.status)) +
-              "<b>" + rub(o.payable) + "</b>" +
-              (o.userId ? btn("client", "Профиль клиента", "UserRound", o.userId) : "") +
-              btn("order", "Открыть", "ChevronRight", o.id)
-          ) + `<p>${esc(o.items || "Состав заказа не указан")}</p>`
-        )
-      ).join("") + (orders.length ? noMatch : empty("Заказов за выбранный период нет", "ClipboardList"))
-    ),
+    orderTable({ orders }, "Все заказы"),
     "<small>Показаны последние 200 заказов за выбранный период.</small>"
   );
 }

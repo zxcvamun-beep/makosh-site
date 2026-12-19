@@ -928,6 +928,17 @@ summary {
 .order-status-delivering b { color: #325f9a; background: #dbe7f8; }
 .order-status-history b { color: #755085; background: #eadeef; }
 .order-status-shortcut:hover { border-color: #b7cabe; transform: translateY(-1px); }
+.orders-table-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.orders-table-heading h2 { margin: 0; font-size: 17px; }
+.orders-table-scroll { overflow-x: auto; }
+.orders-table { width: 100%; min-width: 760px; border-collapse: collapse; }
+.orders-table th { padding: 10px 12px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11px; font-weight: 650; text-align: left; text-transform: uppercase; }
+.orders-table td { padding: 13px 12px; border-bottom: 1px solid #edf0ed; vertical-align: middle; font-size: 13px; }
+.orders-table tr:last-child td { border-bottom: 0; }
+.orders-table-items { max-width: 270px; color: #47574d; }
+.orders-table td > button { margin-right: 5px; padding: 7px 9px; }
+.orders-table td > button svg { width: 16px; height: 16px; }
+.orders-table tbody tr.item:hover { background: #f7faf6; }
 @media (max-width: 1050px) {
   .home-dashboard-top { display: block; }
   .home-subscription { margin-top: 12px; }
