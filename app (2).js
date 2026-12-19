@@ -224,6 +224,15 @@ async function mutate(route, data, rev, method) {
   await api("admin/" + route, data, rev, method);
   modal.close();
   toast("Изменения сохранены");
+  if (route === "settings") {
+    const stamp = String(Date.now());
+    try { localStorage.setItem("makosh:cms-updated", stamp); } catch {}
+    if ("BroadcastChannel" in window) {
+      const channel = new BroadcastChannel("makosh-cms");
+      channel.postMessage({ type: "updated", stamp });
+      channel.close();
+    }
+  }
   await load();
 }
 async function remove(route, rev, label) {
@@ -1078,16 +1087,39 @@ function photo(value, kind = "menu") {
     value ? checkbox("remove", "Убрать текущее фото", false) : ""
   );
 }
-async function picture(d, old) {
-  if (d.file.size) {
-    if (d.file.size > 4194304) throw Error("Максимальный размер файла — 4 МБ.");
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(Error("Не удалось прочитать изображение."));
-      reader.readAsDataURL(d.file);
-    });
+async function optimizedImageData(file) {
+  if (!file || !file.size) return "";
+  if (!file.type.startsWith("image/")) throw Error("Выберите файл изображения.");
+  if (file.size > 4194304) throw Error("Максимальный размер файла — 4 МБ.");
+  const read = (source) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(Error("Не удалось прочитать изображение."));
+    reader.readAsDataURL(source);
+  });
+  if (file.type === "image/gif" || typeof createImageBitmap !== "function") return read(file);
+  try {
+    const bitmap = await createImageBitmap(file);
+    const maxEdge = 1600;
+    if (file.size <= 1200000 && bitmap.width <= maxEdge && bitmap.height <= maxEdge) {
+      bitmap.close?.();
+      return read(file);
+    }
+    const scale = Math.min(1, maxEdge / bitmap.width, maxEdge / bitmap.height);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", .84));
+    if (!blob || blob.size >= file.size) return read(file);
+    return read(blob);
+  } catch (_) {
+    return read(file);
   }
+}
+async function picture(d, old) {
+  if (d.file?.size) return optimizedImageData(d.file);
   return d.remove ? "" : d.url || old || "";
 }
 actions.dish = (id) => {
@@ -1623,13 +1655,7 @@ function settings() {
 async function readCmsImage(form, key, old) {
   const file = form.elements[key + "File"]?.files?.[0];
   if (!file) return form.elements[key + "Url"]?.value || old || "";
-  if (file.size > 4194304) throw Error("Максимальный размер файла — 4 МБ.");
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(Error("Не удалось прочитать изображение."));
-    reader.readAsDataURL(file);
-  });
+  return optimizedImageData(file);
 }
 actions.settings = async () => {
   const form = content.querySelector(".settings-editor-form");

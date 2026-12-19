@@ -484,6 +484,7 @@ footer { margin-top: auto; flex-shrink: 0; }
 @media (max-width: 520px) {
   .food .food-media { height: 155px; }
 }
+html:not(.cms-ready) .hero-visual img,html:not(.cms-ready) .promo-grid>img{visibility:hidden}
 </style>
 </head>
 <body>
@@ -1095,6 +1096,15 @@ window.addEventListener("hashchange",route);renderCart();route();prefillCustomer
 // Контент первого экрана и контакты редактируются в админке и применяются
 // без пересборки витрины. Карта и её виджет остаются статичными.
 async function applyCmsContent(){
+  const updateImage=async(selector,value)=>{
+    const node=document.querySelector(selector);
+    if(!node||!value||node.getAttribute("src")===value)return;
+    const preload=new Image();
+    preload.decoding="async";
+    preload.src=value;
+    try{if(preload.decode)await preload.decode();else await new Promise((resolve,reject)=>{preload.onload=resolve;preload.onerror=reject})}catch(_){/* покажем изображение после попытки загрузки */}
+    node.src=value;
+  };
   try{
     const response=await fetch("/api/site-content",{cache:"no-store"});
     if(!response.ok)return;
@@ -1103,6 +1113,8 @@ async function applyCmsContent(){
     text(".hero-copy .eyebrow",c.heroEyebrow);
     text(".hero-copy h1",c.heroTitle);
     text(".hero-copy p",c.heroDescription);
+    if(/^#[0-9a-f]{6}$/i.test(c.heroEyebrowColor||"")){const n=document.querySelector(".hero-copy .eyebrow");if(n)n.style.color=c.heroEyebrowColor}
+    if(/^#[0-9a-f]{6}$/i.test(c.heroTitleColor||"")){const n=document.querySelector(".hero-copy h1");if(n)n.style.color=c.heroTitleColor}
     text(".promo-copy h2",c.loyaltyTitle);
     text(".promo-copy p",c.loyaltyDescription);
     text(".map-address",[c.contactAddress,c.contactPhone,c.contactHours].filter(Boolean).join(" · "));
@@ -1111,12 +1123,14 @@ async function applyCmsContent(){
     document.querySelectorAll("#bookingForm .hint,#deliveryForm .hint").forEach(n=>{if(c.bookingHint)n.textContent=c.bookingHint});
     const phone=(c.contactPhone||"").replace(/[^+\d]/g,"");
     document.querySelectorAll('a[href^="tel:"]').forEach(a=>{if(phone)a.href="tel:"+phone;if(c.contactPhone)a.textContent=c.contactPhone});
-    if(c.heroImage){const image=document.querySelector(".hero-visual img");if(image)image.src=c.heroImage}
-    if(c.loyaltyImage){const image=document.querySelector(".promo-grid img");if(image)image.src=c.loyaltyImage}
+    await Promise.all([updateImage(".hero-visual img",c.heroImage),updateImage(".promo-grid img",c.loyaltyImage)]);
   }catch(_){/* сайт продолжает работать со встроенными значениями */}
+  finally{document.documentElement.classList.add("cms-ready")}
 }
 applyCmsContent();
 setInterval(applyCmsContent,30000);
+window.addEventListener("storage",e=>{if(e.key==="makosh:cms-updated")applyCmsContent()});
+if("BroadcastChannel" in window){const channel=new BroadcastChannel("makosh-cms");channel.onmessage=e=>{if(e.data?.type==="updated")applyCmsContent()}}
 
 </script>
 </body></html>
