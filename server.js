@@ -16,6 +16,7 @@ const embeddedAdminTypes = {
   "/app.js": "text/javascript",
   "/style.css": "text/css",
   "/icons.svg": "image/svg+xml",
+  "/config.js": "text/javascript",
 };
 try {
   servePanel = require("./admin/server");
