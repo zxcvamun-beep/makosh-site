@@ -1,0 +1,1733 @@
+"use strict";
+const $ = (s) => document.querySelector(s),
+  content = $("#content"),
+  modal = $("dialog");
+const esc = (v) =>
+  String(v ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+  );
+const icon = (name) => `<svg aria-hidden="true"><use href="./icons.svg#${name}"/></svg>`;
+const rub = (x) => Number(x).toLocaleString("ru-RU") + " ₽";
+const date = (x) =>
+  x ? new Date(x).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" }) : "—";
+const roles = { admin: "Администратор", editor: "Редактор", operator: "Оператор" };
+const orderGroups = {
+  active: [["new", "Новые", "Новых заказов нет"], ["in_progress", "В работе", "Нет заказов в работе"], ["delivering", "В доставке", "Нет заказов в доставке"]],
+  history: [["cancelled", "Отменённые", "Нет отменённых заказов"], ["returned", "Возвраты", "Возвратов нет"]],
+  completed: [["completed", "Завершённые", "Нет завершённых заказов"]]
+};
+const boardTabs = { active: "Основное", history: "Отменена и возврат", completed: "Завершённые" };
+const boardLabels = { new: "Новый", in_progress: "В работе", delivering: "В доставке", completed: "Завершён", cancelled: "Отменён", returned: "Возврат" };
+const boardTotal = (counts, key) => orderGroups[key].reduce((n, [status]) => n + counts[status], 0);
+function orderBoard(data, view, limit, esc, panel, archive) {
+  const { counts, orders } = data;
+  const tabs = (archive ? ["active", "history", "completed"] : ["active", "history"]).map(key =>
+    `<button type="button" data-view="${key}" aria-pressed="${key === view}">${boardTabs[key]}<span>${boardTotal(counts, key)}</span></button>`
+  ).join("");
+  const card = (o) => {
+    const number = esc(String(o.id).slice(0, 8));
+    const time = new Date(o.createdAt);
+    const stamp = Number.isNaN(time.getTime()) ? "—" : time.toLocaleString("ru-RU", {
+      day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"
+    });
+    const details = panel
+      ? `<button type="button" data-action="order" data-id="${esc(o.id)}" aria-label="Открыть заказ № ${number}">Подробнее</button>`
+      : `<details><summary>Подробнее</summary><div>${esc(o.userEmail)}<br>${esc(o.address || "Адрес не указан")}<br>${esc(o.comment)}${o.redeemedPoints ? "<br>Списано баллов " + esc(o.redeemedPoints) : ""}</div></details>`;
+    return `<article class="ob-ticket" data-order="${esc(o.id)}">
+      <div class="ob-line"><strong>№ ${number}</strong><time>${esc(stamp)}</time></div>
+      <div class="ob-guest">${esc(o.userName || "Гость")}</div>
+      ${o.phone ? `<div class="ob-phone">${esc(o.phone)}</div>` : ""}
+      <div class="ob-items">${esc(o.items || "Состав не указан")}</div>
+      <div class="ob-line ob-value"><strong>${esc(rub(o.payable ?? o.total ?? 0))}</strong>${panel ? details : ""}</div>
+      ${panel ? "" : details}
+      <label class="ob-status"><span>Статус</span>
+      <select aria-label="Статус заказа № ${number}" data-current="${o.status}">
+        ${Object.entries(boardLabels).map(([key, name]) =>
+          `<option value="${key}"${key === o.status ? " selected" : ""}>${name}</option>`).join("")}
+      </select></label>
+    </article>`;
+  };
+  const columns = orderGroups[view].map(([key, title, empty]) => {
+    const list = orders.filter(o => o.status === key);
+    const count = counts[key];
+    return `<section class="ob-lane" data-group="${key}" aria-label="${title}">
+      <div class="ob-title"><h2>${title}</h2><b>${count}</b></div>
+      ${list.length ? list.map(card).join("") : `<div class="ob-empty">${empty}</div>`}
+      ${count > list.length ? `<button type="button" data-more="${limit + 50}">Показать ещё · ${count - list.length}</button>` : ""}
+    </section>`;
+  }).join("");
+  return `<div class="ob">
+    <div class="ob-head"><div class="ob-tabs" role="group" aria-label="Группы заказов">${tabs}</div>
+    ${archive ? "" : '<a href="#adminOrders">Все заказы →</a>'}</div>
+    <div class="ob-alert" role="alert" hidden></div>
+    <div class="ob-grid ob-${view}">${columns}</div>
+  </div>`;
+}
+function boardChange(select) {
+  const status = select.value;
+  const expectedStatus = select.dataset.current;
+  const orderId = select.closest("[data-order]").dataset.order;
+  select.value = expectedStatus;
+  select.blur();
+  if (status === expectedStatus) return;
+  if (["completed", "cancelled", "returned"].includes(status) &&
+      !confirm(`Изменить статус заказа № ${orderId.slice(0,8)} на «${boardLabels[status]}»?`)) return;
+  return { orderId, status, expectedStatus };
+}
+
+const statuses = boardLabels;
+const segments = { all: "Все подписчики", buyers: "С заказами", inactive: "Без заказов за 30 дней" };
+const states = {
+  queued: "В очереди",
+  sending: "Отправляется",
+  accepted: "Принято провайдером",
+  failed: "Ошибка",
+  cancelled: "Отменено",
+  skipped: "Пропущено",
+};
+const pages = [
+  ["adminDashboard", "Дашборд", "LayoutDashboard", "*", "Обзор"],
+  ["adminStatistics", "Статистика", "ChartNoAxesCombined", "operator"],
+  ["adminOperations", "Операции", "History"],
+  ["adminClients", "Клиенты", "Users", "operator", "Работа с гостями"],
+  ["adminCampaigns", "Рассылки", "Mail"],
+  ["adminOrders", "Заказы", "ClipboardList", "operator"],
+  ["support", "Сообщения", "MessagesSquare", "operator"],
+  ["adminProducts", "Товары и услуги", "UtensilsCrossed", "editor", "Контент"],
+  ["adminNews", "Новости", "Newspaper", "editor"],
+  ["adminCertificates", "Сертификаты", "Ticket", "*"],
+  ["adminSecurity", "Безопасность", "ShieldCheck"],
+  ["adminAI", "UDS AI", "Sparkles", "*"],
+  ["adminExtensions", "Расширения", "Blocks", "*"],
+  ["adminSettings", "Настройки", "Settings"],
+];
+let token = "",
+  me,
+  page,
+  epoch = 0,
+  toastTimer,
+  tab = "menu",
+  filter = "",
+  term = "",
+  thread = "",
+  busy = false,
+  period = "month",
+  profileId = "",
+  userTurnoverPeriod = "month";
+const admin = () => me?.role === "admin";
+const allowed = ([, , , role]) => admin() || role === "*" || role === me?.role;
+const api = async (path, body, revision, method = body ? "POST" : "GET") => {
+  const headers = {};
+  if (token) headers.Authorization = "Bearer " + token;
+  if (revision) headers["If-Match"] = '"' + revision + '"';
+  if (body) headers["Content-Type"] = "application/json";
+  const session = token;
+  const response = await fetch(API + "/api/" + path, {
+    method,
+    headers,
+    credentials: "omit",
+    body: body ? JSON.stringify(body) : undefined,
+    // Вход не должен оставлять кнопку заблокированной при недоступном API.
+    signal: AbortSignal.timeout(path === "login" ? 15000 : 100000),
+  }).catch(() => {
+    throw Error("Сервер недоступен. Проверьте подключение.");
+  });
+  const data = await response.json().catch(() => ({}));
+  if (session !== token) throw Error("Сессия изменена.");
+  if (response.status === 404 && path === "login") {
+    throw Error("Адрес API не найден. Проверьте /api/health и запуск основного сервера в Render.");
+  }
+  if (!response.ok) {
+    if (response.status === 401 && token) signOut("Войдите снова.");
+    throw Error(data.error || "Ошибка " + response.status);
+  }
+  return data;
+};
+const get = (route) => api("admin/" + route);
+function toast(text) {
+  const box = $("#toast");
+  box.hidden = false;
+  box.textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (box.hidden = true), 4500);
+}
+function error(e) {
+  if (modal.open) modal.querySelector(".error").textContent = e.message;
+  else toast(e.message);
+}
+const btn = (action, title, ico = "", id = "", cls = "") =>
+  `<button type="button" class="${cls}" data-action="${action}" data-id="${esc(id)}" title="${esc(title)}" aria-label="${esc(title)}">${ico ? icon(ico) : ""}${cls.includes("plain") ? "" : esc(title)}</button>`;
+const edit = (action, id) => btn(action, "Изменить", "Pencil", id, "plain");
+const del = (action, id) => btn(action, "Удалить", "Trash2", id, "plain danger");
+const empty = (text, ico = "Layers") => `<div class="empty">${icon(ico)}${esc(text)}</div>`;
+const card = (body, cls = "") => `<section class="card ${cls}">${body}</section>`;
+const row = (body, cls = "") => `<div class="row ${cls}">${body}</div>`;
+const line = (body) => row(body, "item");
+const info = (title, sub = "") =>
+  `<div class="fill"><strong>${esc(title)}</strong><div class="meta">${esc(sub)}</div></div>`;
+const pill = (label, on = true) => `<span class="pill ${on ? "" : "off"}">${esc(label)}</span>`;
+const input = (name, title, value = "", type = "text", attrs = "") =>
+  `<label>${title}<input name="${name}" type="${type}" value="${esc(value)}" ${attrs}></label>`;
+const area = (name, title, value = "", max = 4000) =>
+  `<label>${title}<textarea name="${name}" maxlength="${max}">${esc(value)}</textarea></label>`;
+const checkbox = (name, title, value) =>
+  `<label class="check"><input name="${name}" type="checkbox" ${value ? "checked" : ""}>${title}</label>`;
+const options = (items, selected) =>
+  Object.entries(items)
+    .map(([v, t]) => `<option value="${esc(v)}" ${v === selected ? "selected" : ""}>${esc(t)}</option>`)
+    .join("");
+const select = (name, title, items, selected) =>
+  `<label>${title}<select name="${name}" required>${options(items, selected)}</select></label>`;
+const grid = (...fields) => `<div class="grid">${fields.join("")}</div>`;
+const stack = (...fields) => `<div class="stack">${fields.join("")}</div>`;
+const save = (title = "Сохранить") => `<button class="primary">${title}</button>`;
+const tabs = (choices) =>
+  row(
+    Object.entries(choices)
+      .map(([key, title]) => btn("tab", title, "", key, tab === key ? "selected" : ""))
+      .join(""),
+    "tabbar"
+  );
+const img = (value) => {
+  try {
+    const u = new URL(value, API);
+    return ["https:", "data:"].includes(u.protocol) || u.origin === API ? esc(u.href) : "";
+  } catch {
+    return "";
+  }
+};
+const thumb = (value) => (value ? `<img loading="lazy" class="thumb" src="${img(value)}" alt="">` : "");
+function popup(title, body, submit, label) {
+  modal.innerHTML =
+    row(`<h2>${esc(title)}</h2>${btn("close", "Закрыть", "X", "", "plain")}`, "title spread") +
+    `<div class="inside">${submit ? `<form>${body}<div role="alert" class="error"></div>${save(label)}</form>` : body + '<div role="alert" class="error"></div>'}</div>`;
+  if (submit)
+    modal.querySelector("form").onsubmit = async (e) => {
+      e.preventDefault();
+      const form = e.target,
+        button = form.querySelector(".primary");
+      if (button.disabled) return;
+      button.disabled = true;
+      try {
+        await submit(Object.fromEntries(new FormData(form)), form);
+      } catch (e) {
+        error(e);
+      } finally {
+        button.disabled = false;
+      }
+    };
+  if (!modal.open) modal.showModal();
+  modal.scrollTop = 0;
+}
+async function mutate(route, data, rev, method) {
+  await api("admin/" + route, data, rev, method);
+  modal.close();
+  toast("Изменения сохранены");
+  await load();
+}
+async function remove(route, rev, label) {
+  if (confirm("Удалить «" + label + "»?")) await mutate(route, null, rev, "DELETE");
+}
+const actions = {
+  close: () => modal.close(),
+  tab: (id) => {
+    tab = id;
+    term = "";
+    filter = "";
+    paint();
+  },
+};
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-action]");
+  if (!b || b.disabled) return;
+  b.disabled = true;
+  try {
+    await actions[b.dataset.action](b.dataset.id, b);
+  } catch (e) {
+    error(e);
+  } finally {
+    b.disabled = false;
+  }
+});
+for (const el of document.querySelectorAll(".brand")) el.innerHTML = icon("Wheat") + "Макошь";
+$(".photo img").src = API + "/assets/hero.jpg";
+$(".site").href = API;
+$(".site").innerHTML = icon("Store") + "Открыть сайт" + icon("ExternalLink");
+$("#exit").innerHTML = icon("LogOut");
+$("#reload").innerHTML = icon("RefreshCw");
+$("#hamb").innerHTML = icon("Menu");
+$("#hamb").onclick = () => $("#shell").classList.add("open");
+$("#veil").onclick = () => $("#shell").classList.remove("open");
+$("nav").onclick = $("#veil").onclick;
+function makeOrderTone(rate) {
+  const pcm = new Float32Array(Math.round(rate * 1.08));
+  // Два коротких импульса и более длинный ответ.
+  for (const [at, hz, duration] of [[0, 987.77, .135], [.205, 987.77, .135], [.425, 1318.51, .28]]) {
+    for (let i = 0; i < (duration + .24) * rate; i++) {
+      const t = i / rate, phase = 2 * Math.PI * hz * t;
+      const envelope = Math.min(1, t / .006) * (.71 + .29 * Math.exp(-t * 35)) *
+        Math.exp(-Math.max(0, t - duration) * 32);
+      pcm[Math.round(at * rate) + i] += envelope * (
+        .55 * Math.sin(phase) + .13 * Math.sin(phase * 2) +
+        .07 * Math.sin(phase * 3) + .08 * Math.sin(phase * .5)
+      );
+    }
+  }
+  return pcm;
+}
+
+function normalizeOrderData(raw) {
+  const source = raw && typeof raw === "object" && raw.data && typeof raw.data === "object" ? raw.data : raw;
+  const payload = Array.isArray(source) ? { orders: source } : source && typeof source === "object" ? source : {};
+  const list = Array.isArray(payload.orders) ? payload.orders : Array.isArray(payload.items) ? payload.items : [];
+  const normalizeStatus = (status) => {
+    if (status === "pending") return "new";
+    if (status === "confirmed") return "in_progress";
+    return status || "new";
+  };
+  const orders = list.map((order) => ({
+    ...order,
+    id: String(order.id || order.orderId || ""),
+    status: normalizeStatus(order.status),
+    items: order.items || order.itemsLabel || "Состав заказа не указан",
+  }));
+  const counts = { new: 0, in_progress: 0, delivering: 0, completed: 0, cancelled: 0, returned: 0 };
+  let turnover = 0;
+  let returnedSum = 0;
+  for (const order of orders) {
+    if (Object.hasOwn(counts, order.status)) counts[order.status] += 1;
+    const amount = Number(order.payable ?? order.total) || 0;
+    if (order.status === "returned") returnedSum += amount;
+    else if (order.status !== "cancelled") turnover += amount;
+  }
+  const site = {
+    orderCount: Number(payload.site?.orderCount) || orders.length,
+    turnover: Number(payload.site?.turnover) || turnover,
+    returns: Number(payload.site?.returns) || counts.returned,
+    returnedSum: Number(payload.site?.returnedSum) || returnedSum,
+    ...(payload.site || {}),
+  };
+  return {
+    ...payload,
+    orders,
+    counts: { ...counts, ...(payload.counts || {}) },
+    site,
+    statusSummary: payload.statusSummary || {},
+  };
+}
+
+function createOrderBell(read, message, refresh) {
+  const key = "makosh:order-audio:v1";
+  let context, buffer, source, muted = false, previous, previousLatest, timer, generation = 0;
+  let active = false, offline = false;
+  const controls = document.createElement("div");
+  controls.className = "order-bell";
+  controls.innerHTML = '<button type="button" class="bell-switch"></button><button type="button" class="bell-test">Проверить</button>';
+  const [toggle, test] = controls.querySelectorAll("button");
+  function setting() {
+    try { muted = localStorage.getItem(key) === "off"; } catch {}
+  }
+  setting();
+  function draw() {
+    const on = !muted && context?.state === "running";
+    toggle.textContent = offline ? "Нет связи" : on ? "Звук вкл." : muted ? "Звук выкл." : "Включить звук";
+    toggle.setAttribute("aria-pressed", String(on));
+    toggle.title = on ? "Отключить звук новых заказов" : "Включить звук новых заказов";
+    test.title = "Прослушать сигнал нового заказа";
+  }
+  function prepare() {
+    try {
+      if (!context || context.state === "closed") {
+        const Audio = window.AudioContext || window.webkitAudioContext;
+        context = new Audio();
+        context.onstatechange = draw;
+        const samples = makeOrderTone(context.sampleRate);
+        buffer = context.createBuffer(1, samples.length, context.sampleRate);
+        buffer.copyToChannel(samples, 0);
+      }
+      if (context.state !== "running") context.resume().then(draw, draw);
+    } catch { context = null; }
+    draw();
+  }
+  function play() {
+    if (!context || !buffer || context.state !== "running") return false;
+    try {
+      source?.stop();
+      source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(context.destination);
+      source.start();
+      return true;
+    } catch { return false; }
+  }
+  function prime() {
+    if (!muted) prepare();
+  }
+  toggle.onclick = () => {
+    muted = !muted && context?.state === "running";
+    if (muted) source?.stop();
+    else prepare();
+    try { localStorage.setItem(key, muted ? "off" : "on"); } catch {}
+    draw();
+  };
+  test.onclick = () => {
+    prepare();
+    setTimeout(() => {
+      if (active && !play()) message("Разрешите звук для сайта в браузере.");
+    }, 100);
+  };
+  function unlock(e) {
+    if (active && !muted && context?.state !== "running" && !controls.contains(e.target)) prepare();
+  }
+  window.addEventListener("pointerdown", unlock);
+  window.addEventListener("keydown", unlock);
+  window.addEventListener("storage", (e) => {
+    if (e.key !== key) return;
+    setting();
+    if (muted) source?.stop();
+    draw();
+  });
+  async function check(version) {
+    if (!active || version !== generation) return;
+    try {
+      const { total, latest } = await read();
+      if (!active || version !== generation) return;
+      if (!Number.isSafeInteger(total) || total < 0) throw Error();
+      const delta = previous == null ? 0 : total - previous;
+      const latestChanged = previousLatest != null && latest != null && latest !== previousLatest;
+      previous = total;
+      previousLatest = latest;
+      offline = false;
+      if (delta > 0 || latestChanged) {
+        const label = delta === 1 ? "Новый заказ № " + String(latest).slice(0, 8) : "Новых заказов — " + delta;
+        const ring = () => {
+          if (!active || version !== generation || muted || context?.state !== "running") return;
+          // Не повторяем сигнал во второй вкладке того же браузера.
+          try { if (localStorage.getItem(key + ":last") === latest) return; } catch {}
+          if (play()) {
+            try { localStorage.setItem(key + ":last", latest); } catch {}
+          }
+        };
+        if (navigator.locks) navigator.locks.request(key, ring).catch(ring);
+        else ring();
+        message(label + (!muted && context?.state !== "running" ? " · Нажмите «Включить звук»" : ""));
+        refresh();
+      }
+    } catch {
+      if (!active || version !== generation) return;
+      offline = true;
+    }
+    draw();
+    timer = setTimeout(() => check(version), offline ? 8000 : 3000);
+  }
+  function stop() {
+    generation++;
+    active = false;
+    previous = undefined;
+    previousLatest = undefined;
+    clearTimeout(timer);
+    controls.remove();
+    source?.stop();
+    source = null;
+  }
+  function start(container) {
+    container.append(controls);
+    if (active) return;
+    active = true;
+    offline = false;
+    draw();
+    check(++generation);
+  }
+  return { start, stop, prime };
+}
+
+const orderBell = createOrderBell(
+  async () => {
+    let raw;
+    try {
+      raw = await get("orders?watch=1");
+    } catch {
+      // Older deployments may not have the lightweight watch endpoint yet.
+      raw = await get("orders?period=" + encodeURIComponent(period));
+    }
+    if (Number.isSafeInteger(raw?.total)) return raw;
+    const normalized = normalizeOrderData(raw);
+    return { total: normalized.orders.length, latest: normalized.orders[0]?.id || null };
+  },
+  toast,
+  () => {
+    if (!busy && !modal.open && !pauseRefresh() && ["adminDashboard", "adminOrders", "adminOperations"].includes(page)) load(true);
+  }
+);
+function signOut(message = "") {
+  orderBell.stop();
+  token = "";
+  me = null;
+  epoch++;
+  state = {};
+  thread = "";
+  content.innerHTML = "";
+  modal.close();
+  modal.innerHTML = "";
+  $("#shell").hidden = true;
+  $("#login").hidden = false;
+  $("#authError").textContent = message;
+}
+$("#exit").onclick = async () => {
+  try {
+    await api("logout", {});
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    signOut();
+  }
+};
+let loginBusy = false;
+$("#auth").onsubmit = async (e) => {
+  e.preventDefault();
+  if (loginBusy) return;
+  const form = e.target,
+    b = form.querySelector("button"),
+    { login, password } = Object.fromEntries(new FormData(form));
+  loginBusy = true;
+  b.disabled = true;
+  b.textContent = "Вход…";
+  b.setAttribute("aria-busy", "true");
+  $("#authError").textContent = "";
+  try {
+    orderBell.prime();
+    const result = await api("login", {
+      [login.includes("@") ? "email" : "phone"]: login,
+      password,
+      staff: true,
+    });
+    token = result.token;
+    me = result.user;
+    if (admin() || me.role === "operator") orderBell.start($(".heading"));
+    form.reset();
+    $("#identity").innerHTML =
+      `<span class="avatar">${esc(me.name[0])}</span><div>${esc(me.name)}<br><small>${roles[me.role]}</small></div>`;
+    $("#shell").hidden = false;
+    $("#login").hidden = true;
+    route();
+  } catch (e) {
+    $("#authError").textContent = e.message;
+  } finally {
+    loginBusy = false;
+    b.disabled = false;
+    b.textContent = "Войти";
+    b.removeAttribute("aria-busy");
+  }
+};
+let state = {};
+function route() {
+  if (!me) return;
+  modal.close();
+  term = "";
+  filter = "";
+  thread = "";
+  tab = "menu";
+  boardView = "active";
+  boardLimit = 50;
+  const hash = location.hash.slice(1);
+  profileId = hash.startsWith("adminUser/") ? decodeURIComponent(hash.slice("adminUser/".length)) : "";
+  if (!profileId) userTurnoverPeriod = "month";
+  const current = profileId
+    ? ["adminUser", "Профиль клиента", "UserRound", "operator"]
+    : pages.find((p) => p[0] === hash && allowed(p)) || pages[0];
+  page = current[0];
+  document.title = current[1] + " · Макошь";
+  $(".heading h1").textContent = current[1];
+  $("nav").innerHTML = pages
+    .map(
+      (p) =>
+        (p[4] ? `<small>${p[4]}</small>` : "") +
+        (allowed(p)
+          ? `<a href="#${p[0]}" class="${page === p[0] ? "active" : ""}">${icon(p[2])}${p[1]}${p[0] === "adminCampaigns" ? "<b>New</b>" : ""}</a>`
+          : "")
+    )
+    .join("");
+  window.scrollTo(0, 0);
+  load();
+}
+const endpoints = {
+  adminOrders: "orders",
+  adminStatistics: "orders",
+  adminOperations: "orders",
+  adminCertificates: "certificates",
+  adminProducts: "menu",
+  adminNews: "news",
+  adminClients: "users",
+  adminSettings: "settings",
+  adminCampaigns: "mail",
+  adminEmployees: "staff",
+  adminSecurity: "staff",
+  support: "conversations",
+};
+function pauseRefresh() {
+  const focus = document.activeElement;
+  return content.contains(focus) && (page !== "adminDashboard" || focus.matches("select"));
+}
+async function load(silent = false) {
+  const serial = ++epoch;
+  busy = true;
+  if (!silent) {
+    $("#sync").textContent = "";
+    content.innerHTML = empty("Загрузка…", "RefreshCw");
+  }
+  try {
+    let next = {};
+    if (page === "adminDashboard") {
+      if (me.role === "editor") next.news = await get("news");
+      else {
+        const [orders, users] = await Promise.all([
+          get("orders?board=" + boardView + "&limit=" + boardLimit + "&period=" + encodeURIComponent(period)), get("users")
+        ]);
+        next = { orders: normalizeOrderData(orders), users };
+      }
+    } else if (page === "adminUser") next = await get("users/" + encodeURIComponent(profileId));
+    else if (endpoints[page]) {
+      const route = ["adminOrders", "adminStatistics", "adminOperations"].includes(page)
+        ? endpoints[page] + "?period=" + encodeURIComponent(period)
+        : endpoints[page];
+      const response = await get(route);
+      next = ["adminOrders", "adminOperations"].includes(page)
+        ? { orders: normalizeOrderData(response) }
+        : response;
+    }
+    if (serial !== epoch || (silent && (modal.open || pauseRefresh()))) return;
+    const changed = JSON.stringify(next) !== JSON.stringify(state);
+    state = next;
+    if (changed || !silent) paint();
+    const warning = content.querySelector(".ob-alert");
+    if (warning) warning.hidden = true;
+    $("#sync").textContent = "Обновлено в " + new Date().toLocaleTimeString("ru-RU");
+  } catch (e) {
+    if (serial !== epoch) return;
+    if (silent) {
+      $("#sync").textContent = "Не удалось обновить";
+      if (page === "adminDashboard") boardError(e.message);
+    }
+    else content.innerHTML = card(empty(e.message, "CircleAlert") + btn("reload", "Повторить", "RefreshCw"));
+  } finally {
+    if (serial === epoch) busy = false;
+  }
+}
+actions.reload = $("#reload").onclick = () => { if (!boardSaving) load(); };
+window.onhashchange = route;
+setInterval(() => {
+  if (!token || document.hidden || busy) return;
+  if (modal.open) {
+    if (thread) readThread().catch(error);
+    else api("me").catch(error);
+    return;
+  }
+  if (
+    ["adminSettings", "adminSecurity", "adminEmployees"].includes(page) ||
+    pauseRefresh()
+  )
+    api("me").catch(error);
+  else load(true);
+}, 10000);
+function paint() {
+  const renderer = {
+    adminDashboard: dashboard,
+    adminUser: userProfile,
+    adminStatistics: statistics,
+    adminOrders: orders,
+    adminProducts: products,
+    adminNews: news,
+    adminClients: clients,
+    adminCampaigns: campaigns,
+    support: messages,
+    adminOperations: operations,
+    adminSettings: settings,
+    adminEmployees: employees,
+    adminSecurity: employees,
+    adminCertificates: certificates,
+  }[page];
+  content.innerHTML = renderer
+    ? renderer()
+    : card(
+        empty(
+          page === "adminFeedback"
+            ? "На сайте опубликованы статические отзывы. Приём обращений здесь не подключён."
+            : "Раздел пока не подключён.",
+          "Blocks"
+        )
+      );
+  if ($("#search"))
+    $("#search").oninput = (e) => {
+      term = e.target.value;
+      filterList();
+    };
+  if ($("#filter"))
+    $("#filter").onchange = (e) => {
+      filter = e.target.value;
+      filterList();
+    };
+  filterList();
+  if (page === "adminCertificates") wireCertificates();
+}
+function filters(placeholder, choices) {
+  return row(
+    `<input type="search" class="search" id="search" value="${esc(term)}" placeholder="${placeholder}" aria-label="${placeholder}">${choices ? `<select aria-label="Фильтр" id="filter">${options(choices, filter)}</select>` : ""}`
+  );
+}
+function filterList() {
+  const list = content.querySelectorAll("[data-filter]");
+  let count = 0;
+  for (const el of list) {
+    el.hidden = Boolean(
+      (filter && el.dataset.filter !== filter) ||
+      !el.textContent.toLowerCase().includes(term.trim().toLowerCase())
+    );
+    if (!el.hidden) count++;
+  }
+  if ($("#noMatch")) $("#noMatch").hidden = !!count;
+}
+const filtered = (data, body) => `<div data-filter="${esc(data)}" class="item">${body}</div>`;
+const noMatch = '<div id="noMatch" class="empty" hidden>Ничего не найдено</div>';
+const stats = (list) =>
+  `<div class="stats">${list.map(([name, value, ico]) => card(row(`<span class="tile">${icon(ico)}</span>${name}`) + `<div class="metric">${esc(value)}</div>`)).join("")}</div>`;
+let boardView = "active", boardLimit = 50, boardSaving = false;
+function dashboard() {
+  const data = state.orders || {};
+  const users = (state.users?.users || []).filter((item) => item.role === "user");
+  const turnover = Number(data.site?.turnover) || 0;
+  const ordersCount = Number(data.site?.orderCount) || 0;
+  const returns = Number(data.site?.returns) || 0;
+  const periodLabels = { day: "День", week: "Неделя", month: "Месяц", halfyear: "Полгода", year: "Год" };
+  const selectedPeriod = periodLabels[period] ? period : "month";
+  const periodStart = new Date();
+  if (selectedPeriod === "day") periodStart.setHours(0, 0, 0, 0);
+  else if (selectedPeriod === "week") {
+    periodStart.setHours(0, 0, 0, 0);
+    const weekday = periodStart.getDay() || 7;
+    periodStart.setDate(periodStart.getDate() - weekday + 1);
+  } else if (selectedPeriod === "month") periodStart.setDate(1), periodStart.setHours(0, 0, 0, 0);
+  else if (selectedPeriod === "halfyear") {
+    periodStart.setHours(0, 0, 0, 0);
+    periodStart.setDate(1);
+    periodStart.setMonth(periodStart.getMonth() - 5);
+  } else {
+    periodStart.setMonth(0, 1);
+    periodStart.setHours(0, 0, 0, 0);
+  }
+  const newUsers = users.filter((item) => {
+    const created = new Date(item.createdAt || 0);
+    return Number.isFinite(created.getTime()) && created >= periodStart;
+  }).length;
+  const clients = Number(data.site?.clients) || new Set((data.orders || []).map((order) => order.userId || order.userEmail).filter(Boolean)).size;
+  const metric = (label, value) => `<div class="home-metric"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
+  const statBlock = (iconName, title, body, extra = "") =>
+    `<article class="home-stat-block"><div class="home-stat-heading">${icon(iconName)}<span>${esc(title)}</span>${extra}</div>${body}</article>`;
+  const periodTabs = `<div class="dashboard-period-tabs" role="tablist" aria-label="Период дашборда">${Object.entries(periodLabels).map(([key, label]) => `<button type="button" class="${key === selectedPeriod ? "selected" : ""}" data-action="dashboardPeriod" data-id="${key}" role="tab" aria-selected="${key === selectedPeriod}">${label}</button>`).join("")}</div>`;
+  return `<section class="home-dashboard home-dashboard-only">
+      <div class="home-section-heading dashboard-heading"><h2>Статистика</h2><span>За ${esc(periodLabels[selectedPeriod].toLowerCase())}</span></div>
+      ${periodTabs}
+      <div class="home-statistics">
+        ${statBlock("Banknote", "Финансы", metric("Оборот", rub(turnover)) + metric("Доход", rub(turnover)) + metric("Скидки", rub(0) + " (0%)"))}
+        ${statBlock("Users", "Покупатели", metric("Всего за период", clients) + metric("Новые", newUsers) + metric("Всего на сайте", users.length), '<button class="home-chevron" type="button" aria-label="Открыть покупателей">›</button>')}
+        ${statBlock("RefreshCw", "Операции", metric("Покупки", data.site?.purchases || 0) + metric("Заказы", ordersCount) + metric("Возвраты", returns), '<button class="home-chevron" type="button" aria-label="Открыть операции">›</button>')}
+        ${statBlock("UserRound", "Клиенты", metric("Заказавших", clients), '<button class="home-chevron" type="button" aria-label="Открыть клиентов">›</button>')}
+      </div>
+      ${orderTable(data, "Заказы за выбранный период")}
+  </section>`;
+}
+function quickAccess() {
+  const links = ["adminNews", "adminOrders", "adminCampaigns", "support"]
+    .map((key) => pages.find((p) => p[0] === key))
+    .filter(allowed);
+  return card("<h2>Быстрый доступ</h2>" + row(links.map(([k, label, i]) =>
+    `<a class="btn" href="#${k}">${icon(i)}${label}</a>`).join("")));
+}
+function orderStatusShortcuts(data) {
+  const counts = data?.counts || {};
+  const items = [
+    ["active", "Новые", Number(counts.new) || 0, "new"],
+    ["active", "В работе", Number(counts.in_progress) || 0, "in_progress"],
+    ["active", "В доставке", Number(counts.delivering) || 0, "delivering"],
+    ["history", "Отмененные и возврат", (Number(counts.cancelled) || 0) + (Number(counts.returned) || 0), "history"],
+  ];
+  return `<div class="order-status-shortcuts" aria-label="Разделы заказов">${items.map(([view, title, count, group]) =>
+    `<button type="button" class="order-status-shortcut order-status-${group}" data-view="${view}" data-order-group="${group}"><span>${esc(title)}</span><b>${count}</b></button>`).join("")}</div>`;
+}
+function orderTable(data, title = "Таблица заказов") {
+  const orders = Array.isArray(data?.orders) ? data.orders : [];
+  const rows = orders.map((o) => {
+    const status = statuses[o.status] || o.status || "Новый";
+    return `<tr class="item" data-filter="${esc(o.status || "new")}">
+      <td><strong>№ ${esc(String(o.id).slice(0, 8))}</strong><div class="meta">${esc(date(o.createdAt))}</div></td>
+      <td><strong>${esc(o.userName || "Гость")}</strong><div class="meta">${esc(o.phone || o.userEmail || "")}</div></td>
+      <td class="orders-table-items">${esc(o.items || "Состав заказа не указан")}</td>
+      <td><strong>${esc(rub(o.payable ?? o.total ?? 0))}</strong></td>
+      <td>${pill(status, !["returned", "cancelled"].includes(o.status))}</td>
+      <td>${o.userId ? btn("client", "Профиль клиента", "UserRound", o.userId) : ""}${btn("order", "Открыть", "ChevronRight", o.id)}</td>
+    </tr>`;
+  }).join("");
+  return card(`<div class="orders-table-heading"><h2>${esc(title)}</h2><span class="meta">${orders.length} записей</span></div>
+    <div class="orders-table-scroll"><table class="orders-table"><thead><tr><th>Заказ</th><th>Клиент</th><th>Состав</th><th>Сумма</th><th>Статус</th><th></th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="6">${empty("Заказов пока нет", "ClipboardList")}</td></tr>`}</tbody></table>${rows ? noMatch : ""}</div>`);
+}
+const certificateTypes = {
+  purchase_sum: "Сумма покупок",
+  orders_count: "Количество заказов",
+  points: "Баллы",
+};
+const certificateOperators = {
+  gte: "больше или равно",
+  gt: "больше",
+  lte: "меньше или равно",
+  lt: "меньше",
+};
+function certificateId() {
+  return globalThis.crypto?.randomUUID?.() || "cert-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+}
+function certificateDefault() {
+  return {
+    id: certificateId(),
+    name: "НОВЫЙ СТАТУС",
+    discountPercent: 0,
+    redemptionPercent: 0,
+    conditions: [{ id: certificateId(), type: "purchase_sum", operator: "gte", value: 0 }],
+  };
+}
+function certificateCondition(condition, statusId) {
+  const unit = condition.type === "points" ? "баллов" : condition.type === "orders_count" ? "шт." : "₽";
+  return `<div class="certificate-condition" data-condition-id="${esc(condition.id)}">
+    <button type="button" class="plain danger certificate-remove-condition" data-cert-action="remove-condition" data-cert-id="${esc(statusId)}" data-condition-id="${esc(condition.id)}" aria-label="Удалить условие">×</button>
+    <span>когда</span>
+    <select data-cert-field="condition.type" aria-label="Тип условия">${options(certificateTypes, condition.type)}</select>
+    <select data-cert-field="condition.operator" aria-label="Оператор">${options(certificateOperators, condition.operator)}</select>
+    <input data-cert-field="condition.value" type="number" min="0" step="0.01" value="${esc(condition.value)}" aria-label="Значение условия">
+    <span class="certificate-unit">${unit}</span>
+    <button type="button" class="certificate-or" data-cert-action="add-condition" data-cert-id="${esc(statusId)}">или...</button>
+  </div>`;
+}
+function certificates() {
+  const items = Array.isArray(state.items) ? state.items : [];
+  const rows = items.map((item, index) => `<article class="certificate-card" draggable="true" data-cert-id="${esc(item.id)}">
+    <div class="certificate-top">
+      <div class="certificate-field certificate-name"><label>Название статуса<input data-cert-field="name" value="${esc(item.name)}" maxlength="120"></label></div>
+      <div class="certificate-field"><label>Процент скидки/бонуса<input data-cert-field="discountPercent" type="number" min="0" max="100" step="0.01" value="${esc(item.discountPercent)}"><span class="certificate-suffix">%</span></label></div>
+      <div class="certificate-field"><label>Процент списания<input data-cert-field="redemptionPercent" type="number" min="0" max="100" step="0.01" value="${esc(item.redemptionPercent)}"><span class="certificate-suffix">%</span></label></div>
+      <div class="certificate-actions">
+        <button type="button" class="plain certificate-move" data-cert-action="move-up" data-cert-id="${esc(item.id)}" aria-label="Переместить выше" ${index === 0 ? "disabled" : ""}>↕</button>
+        <button type="button" class="plain danger certificate-delete" data-cert-action="remove-status" data-cert-id="${esc(item.id)}" aria-label="Удалить статус">${icon("Trash2")}</button>
+        ${index === items.length - 1 ? `<button type="button" class="plain certificate-add" data-cert-action="add-status" aria-label="Добавить статус">${icon("Plus")}</button>` : ""}
+      </div>
+    </div>
+    <div class="certificate-conditions">${(item.conditions || []).map((condition) => certificateCondition(condition, item.id)).join("")}</div>
+  </article>`).join("");
+  return `<section class="certificate-editor">
+    <div class="certificate-intro"><div><h2>Статусы лояльности</h2><p class="meta">Настройте условия перехода между статусами и бонусы клиента.</p></div><button type="button" class="primary" data-cert-action="add-status">${icon("Plus")}Добавить статус</button></div>
+    <div class="certificate-list">${rows || empty("Добавьте первый статус", "Ticket")}</div>
+    <div class="certificate-footer"><span class="meta">Изменения сохраняются после нажатия кнопки.</span><button type="button" class="primary" data-cert-action="save-certificates">Сохранить изменения</button></div>
+  </section>`;
+}
+function wireCertificates() {
+  const editor = content.querySelector(".certificate-editor");
+  if (!editor) return;
+  const findStatus = (id) => state.items.find((item) => String(item.id) === String(id));
+  let draggedId = "";
+  editor.addEventListener("dragstart", (event) => {
+    const card = event.target.closest("[data-cert-id]");
+    if (!card) return;
+    draggedId = card.dataset.certId;
+    card.classList.add("dragging");
+    event.dataTransfer?.setData("text/plain", draggedId);
+  });
+  editor.addEventListener("dragend", (event) => event.target.closest("[data-cert-id]")?.classList.remove("dragging"));
+  editor.addEventListener("dragover", (event) => event.preventDefault());
+  editor.addEventListener("drop", (event) => {
+    event.preventDefault();
+    const target = event.target.closest("[data-cert-id]");
+    const sourceId = draggedId || event.dataTransfer?.getData("text/plain");
+    if (!target || !sourceId || sourceId === target.dataset.certId) return;
+    const from = state.items.findIndex((item) => String(item.id) === String(sourceId));
+    const to = state.items.findIndex((item) => String(item.id) === String(target.dataset.certId));
+    if (from < 0 || to < 0) return;
+    const [item] = state.items.splice(from, 1);
+    state.items.splice(to, 0, item);
+    draggedId = "";
+    paint();
+  });
+  editor.addEventListener("input", (event) => {
+    const field = event.target.closest("[data-cert-field]");
+    const card = event.target.closest("[data-cert-id]");
+    if (!field || !card) return;
+    const item = findStatus(card.dataset.certId);
+    if (!item) return;
+    const key = field.dataset.certField;
+    const condition = event.target.closest("[data-condition-id]");
+    if (condition && key.startsWith("condition.")) {
+      const current = (item.conditions || []).find((x) => String(x.id) === String(condition.dataset.conditionId));
+      if (!current) return;
+      const conditionKey = key.slice("condition.".length);
+      current[conditionKey] = conditionKey === "value" ? Number(field.value) : field.value;
+      if (conditionKey === "type") {
+        const unit = condition.querySelector(".certificate-unit");
+        if (unit) unit.textContent = current.type === "points" ? "баллов" : current.type === "orders_count" ? "шт." : "₽";
+      }
+      return;
+    }
+    item[key] = ["discountPercent", "redemptionPercent"].includes(key) ? Number(field.value) : field.value;
+  });
+  editor.addEventListener("change", (event) => {
+    const field = event.target.closest("[data-cert-field]");
+    const condition = event.target.closest("[data-condition-id]");
+    const card = event.target.closest("[data-cert-id]");
+    if (!field || !condition || !card || !field.dataset.certField.startsWith("condition.")) return;
+    const item = findStatus(card.dataset.certId);
+    const current = item?.conditions?.find((x) => String(x.id) === String(condition.dataset.conditionId));
+    if (current) current[field.dataset.certField.slice(10)] = field.value;
+  });
+  editor.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-cert-action]");
+    if (!button || button.disabled) return;
+    const action = button.dataset.certAction;
+    const id = button.dataset.certId;
+    const item = findStatus(id);
+    if (action === "add-status") state.items.push(certificateDefault());
+    if (action === "remove-status") {
+      if (!confirm("Удалить этот статус лояльности?")) return;
+      state.items = state.items.filter((entry) => String(entry.id) !== String(id));
+    }
+    if (action === "add-condition" && item) item.conditions.push({ id: certificateId(), type: "purchase_sum", operator: "gte", value: 0 });
+    if (action === "remove-condition" && item && item.conditions.length > 1)
+      item.conditions = item.conditions.filter((entry) => String(entry.id) !== String(button.dataset.conditionId));
+    if (action === "move-up" || action === "move-down") {
+      const index = state.items.findIndex((entry) => String(entry.id) === String(id));
+      const next = action === "move-up" ? index - 1 : index + 1;
+      if (index >= 0 && next >= 0 && next < state.items.length)
+        [state.items[index], state.items[next]] = [state.items[next], state.items[index]];
+    }
+    if (action === "save-certificates") {
+      button.disabled = true;
+      try {
+        await api("admin/certificates", { items: state.items }, state.revision);
+        toast("Статусы сохранены");
+        await load();
+      } catch (error) {
+        toast(error.message);
+        button.disabled = false;
+      }
+      return;
+    }
+    paint();
+  });
+}
+function boardError(message) {
+  const alert = content.querySelector(".ob-alert");
+  if (alert) {
+    alert.hidden = false;
+    alert.textContent = message;
+  } else toast(message);
+}
+content.addEventListener("input", (e) => {
+  if (page === "adminSettings" && e.target.closest(".settings-editor-form")) refreshSettingsPreview();
+});
+content.addEventListener("change", (e) => {
+  if (page === "adminSettings" && e.target.closest(".settings-editor-form")) refreshSettingsPreview();
+});
+
+content.addEventListener("click", (e) => {
+  const promo = e.target.closest("[data-dashboard-action]");
+  if (promo) {
+    toast("Раздел продвижения будет доступен после подключения интеграции.");
+    return;
+  }
+  const shortcut = e.target.closest(".order-status-shortcut");
+  if (shortcut) {
+    boardView = shortcut.dataset.view || "active";
+    boardLimit = 50;
+    return load();
+  }
+  const button = e.target.closest(".ob [data-view], .ob [data-more]");
+  if (!button || boardSaving) return;
+  if (button.dataset.view) {
+    if (boardView === button.dataset.view) return;
+    boardView = button.dataset.view;
+    boardLimit = 50;
+  } else boardLimit = Number(button.dataset.more);
+  load();
+});
+content.addEventListener("change", async (e) => {
+  const periodSelect = e.target.closest("[name=period]");
+  if (periodSelect) {
+    period = periodSelect.value;
+    return load();
+  }
+  const select = e.target.closest(".ob select");
+  if (!select || boardSaving) return;
+  const payload = boardChange(select);
+  if (!payload) return;
+  const session = token;
+  const serial = ++epoch;
+  boardSaving = true;
+  busy = true;
+  content.querySelectorAll(".ob select, .ob button").forEach(el => el.disabled = true);
+  try {
+    await api("admin/orders/status", payload);
+    if (session === token) toast("Статус изменён · " + boardLabels[payload.status]);
+  } catch (err) {
+    if (session === token) toast(err.message);
+  } finally {
+    boardSaving = false;
+    if (serial === epoch) await load();
+  }
+});
+
+function statistics() {
+  const s = state.site;
+  const periods = { day: "День", week: "Неделя", month: "Месяц", halfyear: "Полгода", year: "Год" };
+  return stack(
+    row(select("period", "Период", periods, period), "period-picker"),
+    stats([
+      ["Все заказы", s.orderCount, "ShoppingBag"],
+      ["Оборот", rub(s.turnover), "Banknote"],
+      ["Возвраты", s.returns, "History"],
+      ["Сумма возвратов", rub(s.returnedSum), "Banknote"],
+    ]),
+    card(
+      "<h2>Заказы по статусам</h2>" +
+        Object.entries(state.statusSummary || {})
+          .map(([k, v]) => line(info(statuses[k] || k) + pill(v.count) + "<b>" + rub(v.amount) + "</b>"))
+          .join("") +
+        '<p class="meta">Количество и сумма заказов за выбранный период.</p>'
+    )
+  );
+}
+function products() {
+  const menu = tab === "menu",
+    list = menu ? state.items : state.categories;
+  const toolbar = row(
+    tabs({ menu: "Блюда · " + state.items.length, categories: "Категории · " + state.categories.length }) +
+      btn(menu ? "dish" : "category", menu ? "Добавить блюдо" : "Создать категорию", "Plus", "", "primary"),
+    "spread"
+  );
+  const choices = Object.fromEntries([
+    ["", "Все категории"],
+    ...state.categories.map((c) => [c.name, c.name]),
+  ]);
+  const rows = list
+    .map((x) => {
+      const hidden = menu && state.categories.find((c) => c.name === x.cat)?.available === false;
+      const label = menu
+        ? [x.cat, x.tag].filter(Boolean).join(" · ")
+        : "Блюд в категории — " + state.items.filter((p) => p.cat === x.name).length;
+      return filtered(
+        x.cat || "",
+        row(
+          (menu ? thumb(x.img) : "") +
+            info(x.name, label + " · Порядок " + (x.sort || 0)) +
+            (menu ? "<b>" + rub(x.price) + "</b>" : "") +
+            pill(
+              hidden ? "Категория скрыта" : x.available === false ? "Скрыто" : "На сайте",
+              !hidden && x.available !== false
+            ) +
+            edit(menu ? "dish" : "category", x.id) +
+            del("deleteProduct", x.id)
+        )
+      );
+    })
+    .join("");
+  return stack(toolbar, filters("Найти по названию", menu ? choices : null), card(rows + noMatch));
+}
+const find = (list, id) => list.find((x) => String(x.id) === id);
+const position = (x) => input("sort", "Порядок", x.sort ?? 0, "number", 'min="0" required');
+actions.category = (id) => {
+  const c = find(state.categories, id) || {};
+  popup(
+    id ? "Изменить категорию" : "Новая категория",
+    input("name", "Название", c.name, "text", 'required maxlength="60"') +
+      position(c) +
+      checkbox("available", "Показывать на сайте", c.available !== false),
+    (d) => mutate("categories", { ...d, id, available: !!d.available }, state.revision)
+  );
+};
+actions.deleteProduct = (id) => {
+  const isDish = tab === "menu";
+  return remove(
+    (isDish ? "menu/" : "categories/") + encodeURIComponent(id),
+    state.revision,
+    find(isDish ? state.items : state.categories, id).name
+  );
+};
+function modifier(m = {}) {
+  return row(
+    `<div class="fill">${input("mod", "Добавка", m.name, "text", 'required maxlength="60"')}</div><div class="fill">${input("extra", "Цена, ₽", m.price ?? 0, "number", 'min="0" required')}</div>${btn("drop", "Убрать", "X", "", "plain")}`,
+    "modifier"
+  );
+}
+actions.drop = (_, b) => b.closest(".modifier").remove();
+actions.extra = () => $("#modifiers").insertAdjacentHTML("beforeend", modifier());
+function photo(value, kind = "menu") {
+  const guidance = kind === "news"
+    ? "Рекомендуемый размер 1200×675 px · соотношение 16:9. Изображение заполняет карточку новости."
+    : "Рекомендуемый размер 800×800 px · соотношение 1:1. Блюдо останется целиком в квадратной области карточки.";
+  return stack(
+    row(
+      thumb(value) +
+        `<div class="fill">${input("url", "Ссылка HTTPS или путь assets/", value?.startsWith("data:") ? "" : value, "text", 'maxlength="2048"')}</div>`
+    ),
+    '<label>Загрузить фото до 4 МБ<input type="file" name="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>',
+    `<small class="image-guidance">${guidance}</small>`,
+    value ? checkbox("remove", "Убрать текущее фото", false) : ""
+  );
+}
+async function picture(d, old) {
+  if (d.file.size) {
+    if (d.file.size > 4194304) throw Error("Максимальный размер файла — 4 МБ.");
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(Error("Не удалось прочитать изображение."));
+      reader.readAsDataURL(d.file);
+    });
+  }
+  return d.remove ? "" : d.url || old || "";
+}
+actions.dish = (id) => {
+  if (!state.categories.length) return toast("Сначала создайте категорию.");
+  const x = find(state.items, id) || {};
+  popup(
+    id ? "Изменить блюдо" : "Новое блюдо",
+    input("name", "Название", x.name, "text", 'maxlength="120" required') +
+      grid(
+        select(
+          "cat",
+          "Категория",
+          Object.fromEntries(state.categories.map((c) => [c.name, c.name])),
+          x.cat || filter
+        ),
+        input("price", "Цена, ₽", x.price, "number", 'min="0" required')
+      ) +
+      area("desc", "Описание", x.desc, 400) +
+      btn("aiDish", "Предложить описание", "Sparkles") +
+      '<div id="review" hidden></div>' +
+      grid(input("tag", "Метка", x.tag, "text", 'maxlength="40"'), position(x)) +
+      photo(x.img) +
+      `<div class="stack" id="modifiers">${(x.modifiers || []).map(modifier).join("")}</div>` +
+      btn("extra", "Добавить модификатор", "Plus") +
+      checkbox("available", "Доступно на сайте", x.available !== false) +
+      (!id ? checkbox("announce", "Опубликовать анонс при добавлении в меню", true) : ""),
+    async (d, f) => {
+      const modifiers = [...f.querySelectorAll(".modifier")].map((el) => ({
+        name: el.querySelector("[name=mod]").value,
+        price: el.querySelector("[name=extra]").value,
+      }));
+      await mutate(
+        "menu",
+        {
+          id,
+          name: d.name,
+          price: d.price,
+          cat: d.cat,
+          sort: d.sort,
+          tag: d.tag,
+          desc: d.desc,
+          img: await picture(d, x.img),
+          modifiers,
+          available: !!d.available,
+          announce: !!d.announce,
+        },
+        state.revision
+      );
+    }
+  );
+};
+function news() {
+  return stack(
+    row(
+      filters("Поиск по новостям", { "": "Все новости", yes: "Опубликованы", no: "Черновики" }) +
+        btn("news", "Создать новость", "Plus", "", "primary"),
+      "spread"
+    ),
+    card(
+      state.items
+        .map((x) =>
+          filtered(
+            x.published === false ? "no" : "yes",
+            row(
+              thumb(x.image) +
+                info(x.title, date(x.createdAt) + " · " + x.author) +
+                pill(x.published === false ? "Черновик" : "Опубликовано", x.published !== false) +
+                edit("news", x.id) +
+                del("deleteNews", x.id)
+            ) + `<p class="text">${esc(x.body)}</p>`
+          )
+        )
+        .join("") + noMatch
+    )
+  );
+}
+actions.deleteNews = (id) =>
+  remove("news/" + encodeURIComponent(id), state.revision, find(state.items, id).title);
+actions.news = (id) => {
+  const x = find(state.items, id) || {};
+  popup(
+    id ? "Изменить новость" : "Новая новость",
+    input("title", "Заголовок", x.title, "text", 'required maxlength="160"') +
+      area("body", "Текст новости", x.body) +
+      btn("aiNews", "Проверить текст с ИИ", "Sparkles") +
+      '<div id="review" hidden></div>' +
+      photo(x.image, "news") +
+      checkbox("published", "Опубликовать на сайте", x.published ?? Boolean(id)),
+    async (d) =>
+      mutate(
+        "news",
+        { id, title: d.title, body: d.body, image: await picture(d, x.image), published: !!d.published },
+        state.revision
+      )
+  );
+};
+async function ai(isNews) {
+  const form = modal.querySelector("form"),
+    d = Object.fromEntries(new FormData(form)),
+    box = $("#review");
+  box.className = "hint";
+  box.hidden = false;
+  box.textContent = "Подготовка ответа…";
+  try {
+    const { result: r } = await api(
+      "admin/ai/" + (isNews ? "news-review" : "menu-description"),
+      isNews
+        ? { text: d.body }
+        : { name: d.name, category: d.cat, description: d.desc, tag: d.tag, price: d.price }
+    );
+    const text = isNews ? r.corrected : r.description;
+    box.innerHTML = stack(
+      isNews
+        ? `<b>Качество текста · ${esc(r.score)}/100</b><div>${esc(r.summary)}</div><div>${esc(r.issues.join(" · "))}</div>`
+        : "",
+      `<p class="text">${esc(text)}</p>`,
+      '<button type="button">Применить вариант</button>'
+    );
+    box.querySelector("button").onclick = () => {
+      form.elements[isNews ? "body" : "desc"].value = text;
+      box.hidden = true;
+    };
+  } catch (e) {
+    box.textContent = e.message;
+  }
+}
+actions.aiDish = () => ai(false);
+actions.aiNews = () => ai(true);
+function orders() {
+  // The orders endpoint returns the board object with counts and period totals.
+  // Render the same operational view as the dashboard inside the Orders tab.
+  {
+    const data = normalizeOrderData(state.orders);
+    const clients = new Set(data.orders.map((order) => order.userId || order.userEmail).filter(Boolean)).size;
+    const overview = [
+      ["Активные заказы", boardTotal(data.counts, "active"), "ShoppingBag"],
+      ["Оборот", rub(data.site?.turnover || 0), "Banknote"],
+      ["Клиенты", clients, "Users"],
+    ];
+    return stack(
+      orderStatusShortcuts(data),
+      '<div class="ob-summary">' + stats(overview) + "</div>",
+      orderBoard(data, boardView, boardLimit, esc, true, false),
+      orderTable(data, "Текущие заказы"),
+      quickAccess()
+    );
+  }
+}
+function operations() {
+  const periods = { day: "День", week: "Неделя", month: "Месяц", halfyear: "Полгода", year: "Год" };
+  const orders = Array.isArray(state.orders?.orders) ? state.orders.orders : [];
+  return stack(
+    row(filters("Заказ, клиент или телефон", { "": "Все статусы", ...statuses }) + select("period", "Период", periods, period), "period-picker"),
+    orderTable({ orders }, "Все заказы"),
+    "<small>Показаны все заказы за выбранный период.</small>"
+  );
+}
+actions.order = (id) => {
+  const source = page === "adminDashboard" || page === "adminOrders" || page === "adminOperations"
+    ? state.orders.orders
+    : page === "adminUser" ? state.orders : state.orders;
+  const o = find(source || [], id);
+  if (!o) return toast("Заказ не найден");
+  const total = Number(o.total) || 0;
+  const payable = Number(o.payable ?? total) || 0;
+  const redeemed = Number(o.redeemedPoints) || 0;
+  const earned = Number(o.pointsEarned) || 0;
+  const benefit = Math.max(0, total - payable);
+  const benefitPercent = total ? (benefit / total * 100).toFixed(2).replace(".00", "") : "0";
+  const itemRows = String(o.items || "Состав заказа не указан").split(/,\s*/).map((item) =>
+    `<div class="order-detail-item"><span>${esc(item)}</span></div>`
+  ).join("");
+  const body = `<div class="order-detail">
+    <div class="order-detail-status"><span>Заказ № ${esc(id.slice(0, 8))}</span><b>${esc(statuses[o.status] || o.status || "Новый")}</b></div>
+    <section class="order-detail-section"><h3>Тип оплаты</h3><div class="order-detail-total"><b>${esc(o.paymentType || "Картой при получении")}</b><strong>${rub(payable)}</strong></div></section>
+    <section class="order-detail-section"><h3>Детали оплаты</h3>
+      ${itemRows}
+      <div class="order-detail-row"><span>Всего товаров на сумму</span><b>${rub(total)}</b></div>
+      <div class="order-detail-row muted"><span>Выгода клиента${benefit ? ` (${benefitPercent}%)` : ""}</span><b>${benefit ? rub(benefit) : "—"}</b></div>
+      <div class="order-detail-row muted"><span>Баллы</span><b>${redeemed ? "−" + rub(redeemed) : "—"}</b></div>
+      <div class="order-detail-row strong"><span>Сумма заказа</span><b>${rub(payable)}</b></div>
+    </section>
+    <section class="order-detail-section"><div class="order-detail-row strong"><span>Итого к оплате</span><b>${rub(payable)}</b></div><div class="order-detail-row bonus"><span>Бонусов клиенту</span><b>✪ ${rub(earned)}</b></div></section>
+    <section class="order-detail-section"><h3>Получатель</h3><p class="order-detail-name">${esc(o.userName || "Гость")}</p><p class="meta">${esc(o.phone || o.userEmail || "Контакты не указаны")}</p></section>
+    <section class="order-detail-section"><h3>Клиент</h3><div class="order-detail-client"><span class="order-detail-avatar">${esc((o.userName || "Г").slice(0, 1).toUpperCase())}</span><div><b>${esc(o.userName || "Гость")}</b><p class="meta">${esc(o.phone || o.userEmail || "Контакты не указаны")}</p></div></div>${o.userId ? btn("client", "Открыть профиль клиента", "UserRound", o.userId) : ""}</section>
+    <section class="order-detail-section"><h3>Доставка и комментарий</h3><p>${esc(o.address || "Адрес не указан")}</p>${o.comment ? `<p class="meta">${esc(o.comment)}</p>` : ""}</section>
+  </div>`;
+  popup(
+    "Открыть заказ № " + id.slice(0, 8),
+    body + select("status", "Статус заказа", statuses, o.status),
+    (d) => mutate("orders/status", { orderId: id, status: d.status, expectedStatus: o.status })
+  );
+};
+
+function loyaltyConditionText(condition) {
+  const type = { purchase_sum: "Сумма покупок", orders_count: "Количество заказов", points: "Баллы" }[condition.type] || condition.type;
+  const operator = { gte: "от", gt: "больше", lte: "до", lt: "меньше" }[condition.operator] || condition.operator;
+  const unit = condition.type === "points" ? "баллов" : condition.type === "orders_count" ? "заказов" : "₽";
+  return `${type} ${operator} ${Number(condition.value || 0).toLocaleString("ru-RU")} ${unit}`;
+}
+function loyaltyBanners(loyalty) {
+  const items = Array.isArray(loyalty?.certificates) ? loyalty.certificates : [];
+  if (!items.length) return "";
+  return `<section class="loyalty-profile"><div class="loyalty-profile-heading"><h2>Сертификаты и статусы</h2><span class="meta">Оборот клиента ${rub(loyalty.metrics?.turnover || 0)}</span></div>
+    <div class="loyalty-banner-list">${items.map((item) => {
+      const progress = Math.round(Math.max(0, Math.min(1, Number(item.progress) || 0)) * 100);
+      const active = item.id === loyalty.currentId;
+      const status = active ? "Текущий статус" : item.achieved ? "Получен" : "Следующий уровень";
+      return `<article class="loyalty-banner ${active ? "active" : item.achieved ? "earned" : "locked"}">
+        <div class="loyalty-banner-mark">${icon(item.achieved ? "CircleCheck" : "Ticket")}</div>
+        <div class="loyalty-banner-body"><div class="loyalty-banner-title"><strong>${esc(item.name)}</strong><span>${status}</span></div>
+          <div class="loyalty-banner-benefits">Скидка ${esc(item.discountPercent)}% · Списание ${esc(item.redemptionPercent)}%</div>
+          <div class="loyalty-banner-condition">${(item.conditions || []).map(loyaltyConditionText).map(esc).join(" или ")}</div>
+          <div class="loyalty-progress"><i style="width:${progress}%"></i></div>
+        </div><b class="loyalty-progress-value">${progress}%</b>
+      </article>`;
+    }).join("")}</div></section>`;
+}
+function clients() {
+  return stack(
+    filters("Имя, телефон или email", { "": "Все клиенты", yes: "Активные", no: "Заблокированные" }),
+    card(
+      state.users
+        .filter((u) => u.role === "user")
+        .map((u) =>
+          filtered(
+            u.banned ? "no" : "yes",
+            row(
+              info(u.name, u.phone || u.email) +
+                info(rub(u.stats.turnover), "Заказов " + u.stats.orderCount) +
+                (u.banned ? pill("Заблокирован", false) : "") +
+                btn("client", "Карточка", "ChevronRight", u.id)
+            )
+          )
+        )
+        .join("") + noMatch
+    )
+  );
+}
+function userProfile() {
+  const p = state;
+  const u = p.user || {};
+  const turnoverPeriods = { day: "День", week: "Неделя", month: "Месяц", halfyear: "Полгода", year: "Год" };
+  const selectedPeriod = turnoverPeriods[userTurnoverPeriod] ? userTurnoverPeriod : "month";
+  const selectedTurnover = Number(p.turnover?.[selectedPeriod]) || 0;
+  const certificateItems = Array.isArray(p.loyalty?.certificates) ? p.loyalty.certificates : [];
+  const certificateOptions = options(
+    { "": "Автоматически по условиям", ...Object.fromEntries(certificateItems.map((item) => [item.id, item.name])) },
+    u.certificateId || ""
+  );
+  return stack(
+    row(btn("backClients", "Назад к клиентам", "ArrowLeft"), "title"),
+    card(
+      "<h2>" + esc(u.name || "Клиент") + "</h2>" +
+        info(u.phone || u.email || "Контакты не указаны", "Регистрация " + date(u.createdAt)) +
+        `<div class="profile-turnover"><div class="profile-turnover-heading"><h3>Оборот клиента</h3><strong>${rub(selectedTurnover)}</strong></div><div class="profile-turnover-tabs">${Object.entries(turnoverPeriods).map(([key, label]) => `<button type="button" class="${key === selectedPeriod ? "selected" : ""}" data-action="userTurnover" data-id="${key}">${label}</button>`).join("")}</div></div>` +
+        `<div class="user-loyalty-editor"><h3>Баллы и сертификат</h3><div class="grid"><label>Баллы на профиле<input id="userPointsEditor" type="number" min="0" step="1" value="${esc(u.points || 0)}"></label><label>Сертификат<select id="userCertificateEditor">${certificateOptions}</select></label></div><button type="button" class="primary" data-action="saveUserProfile" data-id="${esc(u.id)}">Сохранить баллы и сертификат</button><p class="meta">Пустой сертификат включает автоматический расчёт по условиям.</p></div>`
+    ),
+    loyaltyBanners(p.loyalty),
+    card(
+      "<h2>Все заказы клиента</h2>" +
+        (p.orders || [])
+          .map((o) =>
+            line(
+              info("№ " + o.id.slice(0, 8), date(o.createdAt) + " · " + (statuses[o.status] || o.status)) +
+                "<b>" + rub(o.payable) + "</b>" +
+                btn("order", "Открыть", "ChevronRight", o.id)
+            ) + `<p>${esc(o.items || "")}</p>`
+          )
+          .join("") || empty("Заказов пока нет", "ShoppingBag")
+    )
+  );
+}
+
+actions.backClients = () => {
+  location.hash = "#adminClients";
+};
+actions.dashboardPeriod = (id) => {
+  if (!["day", "week", "month", "halfyear", "year"].includes(id) || period === id) return;
+  period = id;
+  load();
+};
+actions.userTurnover = (id) => {
+  if (["day", "week", "month", "halfyear", "year"].includes(id)) {
+    userTurnoverPeriod = id;
+    paint();
+  }
+};
+actions.saveUserProfile = async (id, button) => {
+  const points = Number($("#userPointsEditor")?.value);
+  const certificateId = $("#userCertificateEditor")?.value || "";
+  if (!Number.isFinite(points) || points < 0) throw Error("Укажите корректное количество баллов.");
+  button.disabled = true;
+  try {
+    await api("admin/users/" + encodeURIComponent(id), { points: Math.floor(points), certificateId });
+    toast("Баллы и сертификат клиента обновлены");
+    await load();
+  } finally {
+    button.disabled = false;
+  }
+};
+actions.client = (id) => {
+  if (id) location.hash = "#adminUser/" + encodeURIComponent(id);
+};
+actions.ban = (id) => {
+  const u = find(state.users, id);
+  if (confirm((u.banned ? "Разблокировать" : "Заблокировать") + " клиента " + u.name + "?"))
+    return mutate("ban", { userId: id, banned: !u.banned });
+};
+function messages() {
+  return card(
+    state.items
+      .map((x) =>
+        line(
+          info(x.name, x.lastMessage) +
+            `<small>${date(x.lastAt)}</small>` +
+            btn("client", "Профиль клиента", "UserRound", x.userId) +
+            btn("thread", "Открыть", "MessagesSquare", x.userId) +
+            (admin() ? del("deleteThread", x.userId) : "")
+        )
+      )
+      .join("") || empty("Диалогов пока нет", "MessagesSquare")
+  );
+}
+actions.deleteThread = async (id) => {
+  if (confirm("Удалить все сообщения диалога?"))
+    await mutate("conversations?userId=" + encodeURIComponent(id), null, null, "DELETE");
+};
+actions.deleteMessage = async (id) => {
+  if (confirm("Удалить сообщение?")) {
+    await api("admin/messages/" + encodeURIComponent(id), null, null, "DELETE");
+    await readThread();
+  }
+};
+modal.addEventListener("close", () => {
+  thread = "";
+});
+async function readThread() {
+  const id = thread,
+    box = $(".chat");
+  const { items } = await api("messages?userId=" + encodeURIComponent(id));
+  if (!box || id !== thread) return;
+  const html =
+    items
+      .map(
+        (m) =>
+          `<div class="bubble ${m.senderRole === "admin" ? "mine" : ""}"><div class="text">${esc(m.body)}</div><small>${date(m.createdAt)}</small>${admin() ? del("deleteMessage", m.id) : ""}</div>`
+      )
+      .join("") || "Диалог пуст";
+  if (box.dataset.last !== JSON.stringify(items)) {
+    box.dataset.last = JSON.stringify(items);
+    box.innerHTML = html;
+    box.scrollTop = box.scrollHeight;
+  }
+}
+actions.thread = async (id) => {
+  thread = id;
+  const target = state.items?.find((x) => x.userId === id) || find(state.users || [], id);
+  popup(
+    target.name,
+    '<div class="chat"></div>' + area("body", "Ваш ответ", "", 3000),
+    async (d, f) => {
+      await api("messages", { userId: id, body: d.body });
+      f.reset();
+      await readThread();
+    },
+    "Отправить"
+  );
+  await readThread();
+};
+function campaigns() {
+  const blocks = state.campaigns
+    .map((c) => {
+      const counts = {};
+      for (const j of c.logs) counts[j.state] = (counts[j.state] || 0) + 1;
+      const badge = Object.keys(counts)
+        .map((k) => pill(states[k] + " · " + counts[k], k === "accepted"))
+        .join("");
+      return `<div class="item stack">${row(info(c.subject, segments[c.segment] + " · " + date(c.createdAt)) + (counts.queued ? btn("cancelCampaign", "Остановить", "X", c.id) : ""))}${row(badge)}
+  <details><summary>Журнал отправки</summary><p class="text">${esc(c.body)}</p>${c.logs.map((j) => `<div class="item"><b>${states[j.state]} · ${esc(j.id.slice(0, 8))}</b> ${esc(j.providerId)}${j.events.map((e) => `<div class="meta">${date(e.time)} · ${esc(e.message)}</div>`).join("")}</div>`).join("")}</details></div>`;
+    })
+    .join("");
+  return stack(
+    !state.enabled
+      ? '<div class="hint">Почта отключена. Для отправки настройте RESEND_API_KEY и MAIL_FROM на сервере. Шаблоны можно редактировать.</div>'
+      : "",
+    stats(Object.entries(segments).map(([k, v]) => [v, state.segments[k], "Users"])),
+    card(
+      row("<h2>Шаблоны</h2>" + btn("template", "Создать шаблон", "Plus", "", "primary"), "spread title") +
+        (state.templates
+          .map((t) =>
+            line(
+              info(t.subject, t.body.slice(0, 85)) +
+                edit("template", t.id) +
+                del("deleteTemplate", t.id) +
+                (state.enabled ? btn("send", "Запустить", "Send", t.id) : "")
+            )
+          )
+          .join("") || empty("Создайте первый шаблон", "Mail"))
+    ),
+    card("<h2>Рассылки и журнал</h2>" + (blocks || empty("Рассылок ещё нет", "History")))
+  );
+}
+actions.template = (id) => {
+  const t = find(state.templates, id) || {};
+  popup(
+    id ? "Изменить шаблон" : "Создать шаблон",
+    input("subject", "Тема", t.subject, "text", 'required maxlength="150"') +
+      area("body", "Текст письма", t.body, 8000) +
+      "<small>Ссылка для отписки добавляется автоматически.</small>",
+    (d) => mutate("templates", { ...d, id }, state.revision)
+  );
+};
+actions.deleteTemplate = (id) => remove("templates/" + id, state.revision, find(state.templates, id).subject);
+actions.cancelCampaign = (id) => {
+  if (confirm("Остановить отправку ожидающих писем?")) return mutate("campaigns/" + id + "/cancel", {});
+};
+actions.send = (id) => {
+  const t = find(state.templates, id);
+  const options = Object.fromEntries(
+    Object.entries(segments).map(([k, v]) => [k, v + " · " + state.segments[k]])
+  );
+  popup(
+    "Запуск рассылки",
+    info(t.subject) +
+      `<p class="text">${esc(t.body)}</p>` +
+      select("segment", "Кому отправить", options, "all") +
+      "<small>Количество подписчиков будет пересчитано при запуске.</small>",
+    (d) => {
+      if (!state.segments[d.segment]) throw Error("Сегмент пуст.");
+      if (confirm("Отправить письма группе «" + options[d.segment] + "»?"))
+        return mutate("campaigns", { templateId: id, segment: d.segment }, state.revision);
+    },
+    "Поставить в очередь"
+  );
+};
+function safeHex(value, fallback) { return /^#[0-9a-f]{6}$/i.test(String(value || "")) ? String(value) : fallback; }
+function settingsPreviewMarkup(c = {}) {
+  const heroImage = c.heroImage || "assets/hero.jpg";
+  const loyaltyImage = c.loyaltyImage || "assets/story.jpg";
+  const eyebrowColor = safeHex(c.heroEyebrowColor, "#153f30");
+  const titleColor = safeHex(c.heroTitleColor, "#000000");
+  return `<div class="settings-preview-site">
+    <div class="settings-preview-hero" style="background-image:linear-gradient(90deg,#153f30e8 0%,#153f3090 48%,#153f301f 100%),url('${img(heroImage)}')">
+      <div class="settings-preview-hero-copy"><span style="color:${eyebrowColor} !important">${esc(c.heroEyebrow || "Подзаголовок первого экрана")}</span><h3 style="color:${titleColor} !important">${esc(c.heroTitle || "Макошь")}</h3><p>${esc(c.heroDescription || "Описание главной страницы появится здесь.")}</p><button type="button">Заказать на сайте →</button></div>
+    </div>
+    <div class="settings-preview-loyalty"><img src="${img(loyaltyImage)}" alt=""><div><small>Бонусная программа</small><h3>${esc(c.loyaltyTitle || "Условия бонусной программы")}</h3><p>${esc(c.loyaltyDescription || "Описание бонусной программы появится здесь.")}</p></div></div>
+    <div class="settings-preview-contact"><b>Контакты</b><span>${esc([c.contactAddress, c.contactHours, c.contactPhone].filter(Boolean).join(" · ") || "Адрес, часы работы и телефон")}</span></div>
+  </div>`;
+}
+function refreshSettingsPreview() {
+  const form = content.querySelector(".settings-editor-form");
+  const preview = $("#settingsPreview");
+  if (!form || !preview) return;
+  const value = (name) => form.elements[name]?.value || "";
+  const next = {
+    heroEyebrow: value("heroEyebrow"), heroTitle: value("heroTitle"), heroDescription: value("heroDescription"),
+    heroEyebrowColor: value("heroEyebrowColor"), heroTitleColor: value("heroTitleColor"),
+    heroImage: value("heroImageUrl") || state.content?.heroImage, loyaltyTitle: value("loyaltyTitle"),
+    loyaltyDescription: value("loyaltyDescription"), loyaltyImage: value("loyaltyImageUrl") || state.content?.loyaltyImage,
+    contactAddress: value("contactAddress"), contactHours: value("contactHours"), contactPhone: value("contactPhone"),
+  };
+  preview.innerHTML = settingsPreviewMarkup(next);
+  const heroFile = form.elements.heroImageFile?.files?.[0];
+  const loyaltyFile = form.elements.loyaltyImageFile?.files?.[0];
+  for (const [file, selector] of [[heroFile, ".settings-preview-hero"], [loyaltyFile, ".settings-preview-loyalty img"]]) {
+    if (!file || !file.type.startsWith("image/")) continue;
+    const url = URL.createObjectURL(file);
+    const node = preview.querySelector(selector);
+    if (node) {
+      if (selector.endsWith("hero")) node.style.backgroundImage = `linear-gradient(90deg,#153f30e8 0%,#153f3090 48%,#153f301f 100%),url('${url}')`;
+      else node.src = url;
+    }
+  }
+}
+function settings() {
+  const i = state.integrations;
+  const c = state.content || {};
+  const cmsImage = (key, title, value) => {
+    const guidance = key === "heroImage"
+      ? "Рекомендуемый размер 1200×800 px · соотношение 3:2. Изображение заполняет первый экран, края могут слегка обрезаться."
+      : "Рекомендуемый размер 1200×750 px · соотношение 8:5. Изображение заполняет блок бонусной программы, края могут слегка обрезаться.";
+    return stack(
+      thumb(value) + input(key + "Url", title + " · ссылка", value, "text", 'maxlength="2048"'),
+      `<label>${title} · загрузить до 4 МБ<input type="file" name="${key}File" accept="image/png,image/jpeg,image/webp,image/gif"></label>`,
+      `<small class="image-guidance">${guidance}</small>`
+    );
+  };
+  return grid(
+    card(
+      `<form class="settings-editor-form">` + stack(
+        "<h2>Главная страница сайта</h2>",
+        area("notice", "Объявление над содержимым сайта", state.notice, 300),
+        checkbox("acceptOrders", "Принимать заказы", state.acceptOrders),
+        "<h2>Контент витрины</h2>",
+        input("heroEyebrow", "Подзаголовок первого экрана", c.heroEyebrow),
+        input("heroEyebrowColor", "Цвет подзаголовка", c.heroEyebrowColor || "#153f30", "color"),
+        input("heroTitle", "Заголовок первого экрана", c.heroTitle),
+        input("heroTitleColor", "Цвет заголовка «Макошь»", c.heroTitleColor || "#000000", "color"),
+        area("heroDescription", "Описание первого экрана", c.heroDescription, 1200),
+        cmsImage("heroImage", "Изображение первого экрана", c.heroImage),
+        input("loyaltyTitle", "Заголовок бонусной программы", c.loyaltyTitle),
+        area("loyaltyDescription", "Описание бонусной программы", c.loyaltyDescription, 1600),
+        cmsImage("loyaltyImage", "Изображение бонусной программы", c.loyaltyImage),
+        input("contactAddress", "Адрес", c.contactAddress),
+        input("contactPhone", "Телефон", c.contactPhone),
+        input("contactHours", "Часы работы", c.contactHours),
+        input("bookingHint", "Подсказка для бронирования", c.bookingHint),
+        btn("settings", "Сохранить изменения", "Check", "", "primary")
+      ) + `</form>`
+    ),
+    card(
+      `<div class="settings-preview-heading"><div><h2>Предпросмотр главной страницы</h2><p class="hint">Изменения отображаются здесь сразу, но на сайте появятся после сохранения.</p></div><span class="settings-preview-badge">Live preview</span></div><div id="settingsPreview">${settingsPreviewMarkup(c)}</div>`
+    ),
+    card(
+      "<h2>Интеграции</h2>" +
+        [
+          ["PostgreSQL", i.postgres],
+          ["ИИ для текстов", i.ai],
+          ["Resend", i.mail],
+        ]
+          .map(([k, v]) => line(info(k) + pill(v ? "Настроено" : "Не настроено", v)))
+          .join("") +
+        stack(
+          info("Сайт", i.site),
+          info("Панель", i.panel),
+          '<div class="hint">Статус отражает конфигурацию. Ключи меняются на сервере в переменных окружения. После замены перезапустите сервис.</div>',
+          '<a class="btn" href="#adminSecurity">Безопасность</a>'
+        )
+    )
+  );
+}
+async function readCmsImage(form, key, old) {
+  const file = form.elements[key + "File"]?.files?.[0];
+  if (!file) return form.elements[key + "Url"]?.value || old || "";
+  if (file.size > 4194304) throw Error("Максимальный размер файла — 4 МБ.");
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(Error("Не удалось прочитать изображение."));
+    reader.readAsDataURL(file);
+  });
+}
+actions.settings = async () => {
+  const form = content.querySelector(".settings-editor-form");
+  const c = state.content || {};
+  await mutate(
+    "settings",
+    {
+      notice: form.querySelector("[name=notice]").value,
+      acceptOrders: form.querySelector("[name=acceptOrders]").checked,
+      content: {
+        heroEyebrow: form.querySelector("[name=heroEyebrow]").value,
+        heroTitle: form.querySelector("[name=heroTitle]").value,
+        heroEyebrowColor: form.querySelector("[name=heroEyebrowColor]").value,
+        heroTitleColor: form.querySelector("[name=heroTitleColor]").value,
+        heroDescription: form.querySelector("[name=heroDescription]").value,
+        heroImage: await readCmsImage(form, "heroImage", c.heroImage),
+        loyaltyTitle: form.querySelector("[name=loyaltyTitle]").value,
+        loyaltyDescription: form.querySelector("[name=loyaltyDescription]").value,
+        loyaltyImage: await readCmsImage(form, "loyaltyImage", c.loyaltyImage),
+        contactAddress: form.querySelector("[name=contactAddress]").value,
+        contactPhone: form.querySelector("[name=contactPhone]").value,
+        contactHours: form.querySelector("[name=contactHours]").value,
+        bookingHint: form.querySelector("[name=bookingHint]").value,
+      },
+    },
+    state.revision
+  );
+};
+function employees() {
+  const security = page === "adminSecurity";
+  return stack(
+    security
+      ? '<div class="hint">Сессия сотрудника действует до 8 часов. Отзыв завершает все сеансы выбранного сотрудника, включая текущий.</div>'
+      : row(btn("staff", "Добавить сотрудника", "Plus", "", "primary")),
+    card(
+      state.items
+        .map((x) =>
+          line(
+            info(x.name, x.email) +
+              pill(x.banned ? "Отключён" : roles[x.role], !x.banned) +
+              (security
+                ? btn("revoke", "Завершить сеансы", "LockKeyhole", x.id)
+                : x.role === "admin"
+                  ? ""
+                  : edit("staff", x.id))
+          )
+        )
+        .join("")
+    )
+  );
+}
+actions.staff = (id) => {
+  const x = find(state.items, id) || {};
+  popup(
+    id ? "Доступ сотрудника" : "Новый сотрудник",
+    (id
+      ? info(x.name, x.email) + checkbox("banned", "Отключить доступ", x.banned)
+      : input("name", "Имя", "", "text", 'required maxlength="100"') +
+        input("email", "Email", "", "email", "required")) +
+      select(
+        "role",
+        "Роль",
+        { editor: "Редактор · меню и новости", operator: "Оператор · клиенты, заказы и чат" },
+        x.role
+      ) +
+      input(
+        "password",
+        id ? "Новый пароль, если нужно сменить" : "Пароль от 12 символов",
+        "",
+        "password",
+        'minlength="12" maxlength="200" autocomplete="new-password" ' + (id ? "" : "required")
+      ),
+    (d) => mutate("staff", { ...d, id, banned: !!d.banned }, state.revision)
+  );
+};
+actions.revoke = async (id) => {
+  if (!confirm("Завершить сеансы сотрудника?")) return;
+  await api("admin/revoke", { userId: id });
+  if (id === me.id) signOut("Сеансы завершены.");
+  else toast("Сеансы завершены.");
+};
+function audit() {
+  return card(
+    "<h2>Последние 300 событий</h2>" +
+      state.items
+        .map((x) =>
+          line(
+            info(
+              x.method + " " + x.action,
+              date(x.time) +
+                " · " +
+                (roles[x.role] || "Без авторизации") +
+                " · " +
+                (x.actor || "") +
+                (x.target ? " → " + x.target : "")
+            ) + pill("HTTP " + x.status, x.status < 400)
+          )
+        )
+        .join("")
+  );
+}
