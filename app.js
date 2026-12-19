@@ -280,9 +280,49 @@ function makeOrderTone(rate) {
   return pcm;
 }
 
+function normalizeOrderData(raw) {
+  const source = raw && typeof raw === "object" && raw.data && typeof raw.data === "object" ? raw.data : raw;
+  const payload = Array.isArray(source) ? { orders: source } : source && typeof source === "object" ? source : {};
+  const list = Array.isArray(payload.orders) ? payload.orders : Array.isArray(payload.items) ? payload.items : [];
+  const normalizeStatus = (status) => {
+    if (status === "pending") return "new";
+    if (status === "confirmed") return "in_progress";
+    return status || "new";
+  };
+  const orders = list.map((order) => ({
+    ...order,
+    id: String(order.id || order.orderId || ""),
+    status: normalizeStatus(order.status),
+    items: order.items || order.itemsLabel || "Состав заказа не указан",
+  }));
+  const counts = { new: 0, in_progress: 0, delivering: 0, completed: 0, cancelled: 0, returned: 0 };
+  let turnover = 0;
+  let returnedSum = 0;
+  for (const order of orders) {
+    if (Object.hasOwn(counts, order.status)) counts[order.status] += 1;
+    const amount = Number(order.payable ?? order.total) || 0;
+    if (order.status === "returned") returnedSum += amount;
+    else if (order.status !== "cancelled") turnover += amount;
+  }
+  const site = {
+    orderCount: Number(payload.site?.orderCount) || orders.length,
+    turnover: Number(payload.site?.turnover) || turnover,
+    returns: Number(payload.site?.returns) || counts.returned,
+    returnedSum: Number(payload.site?.returnedSum) || returnedSum,
+    ...(payload.site || {}),
+  };
+  return {
+    ...payload,
+    orders,
+    counts: { ...counts, ...(payload.counts || {}) },
+    site,
+    statusSummary: payload.statusSummary || {},
+  };
+}
+
 function createOrderBell(read, message, refresh) {
   const key = "makosh:order-audio:v1";
-  let context, buffer, source, muted = false, previous, timer, generation = 0;
+  let context, buffer, source, muted = false, previous, previousLatest, timer, generation = 0;
   let active = false, offline = false;
   const controls = document.createElement("div");
   controls.className = "order-bell";
@@ -358,9 +398,11 @@ function createOrderBell(read, message, refresh) {
       if (!active || version !== generation) return;
       if (!Number.isSafeInteger(total) || total < 0) throw Error();
       const delta = previous == null ? 0 : total - previous;
+      const latestChanged = previousLatest != null && latest != null && latest !== previousLatest;
       previous = total;
+      previousLatest = latest;
       offline = false;
-      if (delta > 0) {
+      if (delta > 0 || latestChanged) {
         const label = delta === 1 ? "Новый заказ № " + String(latest).slice(0, 8) : "Новых заказов — " + delta;
         const ring = () => {
           if (!active || version !== generation || muted || context?.state !== "running") return;
@@ -386,6 +428,7 @@ function createOrderBell(read, message, refresh) {
     generation++;
     active = false;
     previous = undefined;
+    previousLatest = undefined;
     clearTimeout(timer);
     controls.remove();
     source?.stop();
@@ -403,7 +446,18 @@ function createOrderBell(read, message, refresh) {
 }
 
 const orderBell = createOrderBell(
-  () => get("orders?watch=1"),
+  async () => {
+    let raw;
+    try {
+      raw = await get("orders?watch=1");
+    } catch {
+      // Older deployments may not have the lightweight watch endpoint yet.
+      raw = await get("orders?period=" + encodeURIComponent(period));
+    }
+    if (Number.isSafeInteger(raw?.total)) return raw;
+    const normalized = normalizeOrderData(raw);
+    return { total: normalized.orders.length, latest: normalized.orders[0]?.id || null };
+  },
   toast,
   () => {
     if (!busy && !modal.open && !pauseRefresh() && ["adminDashboard", "adminOrders", "adminOperations"].includes(page)) load(true);
@@ -533,14 +587,17 @@ async function load(silent = false) {
         const [orders, users] = await Promise.all([
           get("orders?board=" + boardView + "&limit=" + boardLimit), get("users")
         ]);
-        next = { orders, users };
+        next = { orders: normalizeOrderData(orders), users };
       }
     } else if (page === "adminUser") next = await get("users/" + encodeURIComponent(profileId));
     else if (endpoints[page]) {
       const route = ["adminOrders", "adminStatistics", "adminOperations"].includes(page)
         ? endpoints[page] + "?period=" + encodeURIComponent(period)
         : endpoints[page];
-      next = await get(route);
+      const response = await get(route);
+      next = ["adminOrders", "adminOperations"].includes(page)
+        ? { orders: normalizeOrderData(response) }
+        : response;
     }
     if (serial !== epoch || (silent && (modal.open || pauseRefresh()))) return;
     const changed = JSON.stringify(next) !== JSON.stringify(state);
@@ -1134,8 +1191,8 @@ actions.aiNews = () => ai(true);
 function orders() {
   // The orders endpoint returns the board object with counts and period totals.
   // Render the same operational view as the dashboard inside the Orders tab.
-  if (state.orders && state.orders.counts && Array.isArray(state.orders.orders)) {
-    const data = state.orders;
+  {
+    const data = normalizeOrderData(state.orders);
     const clients = new Set(data.orders.map((order) => order.userId || order.userEmail).filter(Boolean)).size;
     const overview = [
       ["Активные заказы", boardTotal(data.counts, "active"), "ShoppingBag"],
@@ -1150,7 +1207,6 @@ function orders() {
       quickAccess()
     );
   }
-  return empty("Заказы пока не загружены", "RefreshCw");
 }
 function operations() {
   const periods = { day: "День", week: "Неделя", month: "Месяц", halfyear: "Полгода", year: "Год" };
