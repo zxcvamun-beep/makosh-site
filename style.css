@@ -919,12 +919,23 @@ summary {
 .home-recommendation.gray { background: linear-gradient(110deg, #eef1ed, #d9e0db); }
 .home-recommendation.blue { background: linear-gradient(110deg, #2672dc, #174cc1); color: #fff; }
 .home-recommendation.deep-blue { background: linear-gradient(110deg, #0961cf, #2421a2); color: #fff; }
+.order-status-shortcuts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.order-status-shortcut { justify-content: space-between; min-height: 76px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 13px; background: #fff; text-align: left; box-shadow: 0 2px 3px #1f382704; }
+.order-status-shortcut span { color: #3e4e47; font-size: 13px; font-weight: 650; }
+.order-status-shortcut b { display: grid; place-items: center; min-width: 30px; height: 30px; border-radius: 9px; font-size: 14px; }
+.order-status-new b { color: #925909; background: #f7e6c6; }
+.order-status-in_progress b { color: var(--green); background: #dcefe5; }
+.order-status-delivering b { color: #325f9a; background: #dbe7f8; }
+.order-status-history b { color: #755085; background: #eadeef; }
+.order-status-shortcut:hover { border-color: #b7cabe; transform: translateY(-1px); }
 @media (max-width: 1050px) {
   .home-dashboard-top { display: block; }
   .home-subscription { margin-top: 12px; }
   .home-dashboard-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 700px) {
+  .order-status-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .order-status-shortcut { min-height: 64px; padding: 12px; }
   .home-promo-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-promo-tile { min-height: 92px; }
   .home-metric { min-width: 40%; margin-right: 4%; }

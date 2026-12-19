@@ -406,7 +406,7 @@ const orderBell = createOrderBell(
   () => get("orders?watch=1"),
   toast,
   () => {
-    if (!busy && !modal.open && !pauseRefresh() && ["adminDashboard", "adminOrders"].includes(page)) load(true);
+    if (!busy && !modal.open && !pauseRefresh() && ["adminDashboard", "adminOrders", "adminOperations"].includes(page)) load(true);
   }
 );
 function signOut(message = "") {
@@ -502,6 +502,7 @@ function route() {
 const endpoints = {
   adminOrders: "orders",
   adminStatistics: "orders",
+  adminOperations: "orders",
   adminCertificates: "certificates",
   adminProducts: "menu",
   adminNews: "news",
@@ -536,7 +537,7 @@ async function load(silent = false) {
       }
     } else if (page === "adminUser") next = await get("users/" + encodeURIComponent(profileId));
     else if (endpoints[page]) {
-      const route = ["adminOrders", "adminStatistics"].includes(page)
+      const route = ["adminOrders", "adminStatistics", "adminOperations"].includes(page)
         ? endpoints[page] + "?period=" + encodeURIComponent(period)
         : endpoints[page];
       next = await get(route);
@@ -586,7 +587,7 @@ function paint() {
     adminClients: clients,
     adminCampaigns: campaigns,
     support: messages,
-    adminOperations: audit,
+    adminOperations: operations,
     adminSettings: settings,
     adminEmployees: employees,
     adminSecurity: employees,
@@ -666,6 +667,17 @@ function quickAccess() {
     .filter(allowed);
   return card("<h2>Быстрый доступ</h2>" + row(links.map(([k, label, i]) =>
     `<a class="btn" href="#${k}">${icon(i)}${label}</a>`).join("")));
+}
+function orderStatusShortcuts(data) {
+  const counts = data?.counts || {};
+  const items = [
+    ["active", "Новые", Number(counts.new) || 0, "new"],
+    ["active", "В работе", Number(counts.in_progress) || 0, "in_progress"],
+    ["active", "В доставке", Number(counts.delivering) || 0, "delivering"],
+    ["history", "Отмененные и возврат", (Number(counts.cancelled) || 0) + (Number(counts.returned) || 0), "history"],
+  ];
+  return `<div class="order-status-shortcuts" aria-label="Разделы заказов">${items.map(([view, title, count, group]) =>
+    `<button type="button" class="order-status-shortcut order-status-${group}" data-view="${view}" data-order-group="${group}"><span>${esc(title)}</span><b>${count}</b></button>`).join("")}</div>`;
 }
 const certificateTypes = {
   purchase_sum: "Сумма покупок",
@@ -827,6 +839,12 @@ content.addEventListener("click", (e) => {
   if (promo) {
     toast("Раздел продвижения будет доступен после подключения интеграции.");
     return;
+  }
+  const shortcut = e.target.closest(".order-status-shortcut");
+  if (shortcut) {
+    boardView = shortcut.dataset.view || "active";
+    boardLimit = 50;
+    return load();
   }
   const button = e.target.closest(".ob [data-view], .ob [data-more]");
   if (!button || boardSaving) return;
@@ -1107,40 +1125,42 @@ function orders() {
       ["Клиенты", clients, "Users"],
     ];
     return stack(
+      orderStatusShortcuts(data),
       '<div class="ob-summary">' + stats(overview) + "</div>",
       orderBoard(data, boardView, boardLimit, esc, true, false),
       quickAccess()
     );
   }
+  return empty("Заказы пока не загружены", "RefreshCw");
+}
+function operations() {
   const periods = { day: "День", week: "Неделя", month: "Месяц", halfyear: "Полгода", year: "Год" };
+  const orders = Array.isArray(state.orders?.orders) ? state.orders.orders : [];
   return stack(
     row(filters("Заказ, клиент или телефон", { "": "Все статусы", ...statuses }) + select("period", "Период", periods, period), "period-picker"),
     card(
-      state.orders
-        .map((o) =>
-          filtered(
-            o.status,
-            row(
-              info(
-                "№ " + o.id.slice(0, 8) + " · " + o.userName,
-                date(o.createdAt) + " · " + (o.phone || "")
-              ) +
-                pill(statuses[o.status], !["returned", "cancelled"].includes(o.status)) +
-                "<b>" +
-                rub(o.payable) +
-                "</b>" +
-                (o.userId ? btn("client", "Профиль клиента", "UserRound", o.userId) : "") +
-                btn("order", "Открыть", "ChevronRight", o.id)
-            ) + `<p>${esc(o.items)}</p>`
-          )
+      `<h2>Все заказы</h2>` +
+      orders.map((o) =>
+        filtered(
+          o.status,
+          row(
+            info(
+              "№ " + o.id.slice(0, 8) + " · " + (o.userName || "Гость"),
+              date(o.createdAt) + " · " + (o.phone || "")
+            ) +
+              pill(statuses[o.status] || o.status, !["returned", "cancelled"].includes(o.status)) +
+              "<b>" + rub(o.payable) + "</b>" +
+              (o.userId ? btn("client", "Профиль клиента", "UserRound", o.userId) : "") +
+              btn("order", "Открыть", "ChevronRight", o.id)
+          ) + `<p>${esc(o.items || "Состав заказа не указан")}</p>`
         )
-        .join("") + noMatch
+      ).join("") + (orders.length ? noMatch : empty("Заказов за выбранный период нет", "ClipboardList"))
     ),
-    "<small>Показаны последние 200 заказов.</small>"
+    "<small>Показаны последние 200 заказов за выбранный период.</small>"
   );
 }
 actions.order = (id) => {
-  const source = page === "adminDashboard" || page === "adminOrders"
+  const source = page === "adminDashboard" || page === "adminOrders" || page === "adminOperations"
     ? state.orders.orders
     : page === "adminUser" ? state.orders : state.orders;
   const o = find(source || [], id);
