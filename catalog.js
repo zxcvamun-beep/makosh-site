@@ -262,7 +262,7 @@ module.exports = async function catalog({
       payable !== Number(b.payable)
     )
       changed();
-    return { normalized, total, payable, redeemedPoints };
+    return { normalized, total, eligible, payable, redeemedPoints };
   }
   return {
     handle,

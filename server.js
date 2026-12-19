@@ -257,6 +257,39 @@ async function writeOrders(orders) {
   await state.write("orders", orders);
 }
 
+function pointsEligibleItem(item) {
+  return !/напит|drink|вода|сок|лимонад|кофе|чай/i.test(`${item?.cat || ""} ${item?.name || ""}`);
+}
+
+function calculateOrderPoints(items, redeemedPoints) {
+  const eligible = Array.isArray(items)
+    ? items.reduce((sum, item) => {
+        const price = Number(item?.price) || 0;
+        const qty = Number(item?.qty) || 0;
+        return sum + (pointsEligibleItem(item) ? price * qty : 0);
+      }, 0)
+    : 0;
+  return Math.max(0, Math.floor(eligible - (Number(redeemedPoints) || 0)));
+}
+
+function findOrderOwner(order, users) {
+  return users.find((u) => order.userId && String(u.id) === String(order.userId)) ||
+    users.find((u) => order.userEmail && u.email && String(u.email).toLowerCase() === String(order.userEmail).toLowerCase()) ||
+    null;
+}
+
+function syncOrderPoints(order, users) {
+  const owner = findOrderOwner(order, users);
+  const current = Math.max(0, Math.floor(Number(order.pointsApplied) || 0));
+  const earned = Math.max(0, Math.floor(Number(order.pointsEarned) || 0));
+  const active = !["cancelled", "returned"].includes(normalizeOrderStatus(order.status));
+  const desired = owner && customer(owner) && active ? earned : 0;
+  const delta = desired - current;
+  if (owner && delta) owner.points = Math.max(0, Math.floor(Number(owner.points) || 0) + delta);
+  order.pointsApplied = desired;
+  return { owner, delta };
+}
+
 function readSessions() {
   if (persistentSessions && typeof persistentSessions === "object") return persistentSessions;
   const data = readJson(sessionsFile, {});
@@ -1080,6 +1113,9 @@ async function route(req, res, pathname) {
         return send(res, 401, { error: "Для оформления заказа зарегистрируйтесь или войдите в аккаунт." });
       if (!control.config().acceptOrders) fail(409, "Приём заказов временно приостановлен.");
       const { normalized, total, payable, redeemedPoints } = catalog.quote(body, sess.user);
+      const earnedPoints = calculateOrderPoints(normalized, redeemedPoints);
+      const users = readUsers().map((u) => ({ ...u }));
+      const owner = users.find((u) => String(u.id) === String(sess.user.id));
       const phone = body.phone
         ? normalizePhone(body.phone) || String(body.phone).trim().slice(0, 30)
         : (sess && sess.user.phone) || null;
@@ -1102,6 +1138,8 @@ async function route(req, res, pathname) {
         total,
         redeemedPoints,
         payable,
+        pointsEarned: earnedPoints,
+        pointsApplied: owner && customer(owner) ? earnedPoints : 0,
         address: String(body.address || "")
           .trim()
           .slice(0, 300),
@@ -1115,7 +1153,13 @@ async function route(req, res, pathname) {
       const orders = readOrders();
       orders.push(order);
       await writeOrders(orders);
+      if (owner && customer(owner)) {
+        owner.points = Math.max(0, Math.floor(Number(owner.points) || 0) + earnedPoints);
+        await writeUsers(users);
+      }
       return send(res, 201, {
+        user: owner ? publicUser(owner) : publicUser(sess.user),
+        pointsEarned: earnedPoints,
         order: {
           id: order.id,
           createdAt: order.createdAt,
@@ -1151,7 +1195,7 @@ async function route(req, res, pathname) {
         address: o.address,
         status: normalizeOrderStatus(o.status),
       }));
-    return send(res, 200, { orders, loyalty: loyaltyForUser(sess.user, allOrders) });
+    return send(res, 200, { user: publicUser(sess.user), orders, loyalty: loyaltyForUser(sess.user, allOrders) });
   }
 
   // User cancels own order
@@ -1178,8 +1222,12 @@ async function route(req, res, pathname) {
       order.status = "cancelled";
       order.updatedAt = new Date().toISOString();
       order.cancelledBy = "user";
+      const users = readUsers().map((u) => ({ ...u }));
+      const pointSync = syncOrderPoints(order, users);
       await writeOrders(orders);
+      if (pointSync.owner && pointSync.delta) await writeUsers(users);
       return send(res, 200, {
+        user: pointSync.owner ? publicUser(pointSync.owner) : publicUser(sess.user),
         order: {
           id: order.id,
           status: "cancelled",
@@ -1282,8 +1330,12 @@ async function route(req, res, pathname) {
         return send(res, 409, { error: "Заказ уже изменён. Обновите список." });
       order.status = status;
       order.updatedAt = new Date().toISOString();
+      const users = readUsers().map((u) => ({ ...u }));
+      const pointSync = syncOrderPoints(order, users);
       await writeOrders(orders);
+      if (pointSync.owner && pointSync.delta) await writeUsers(users);
       return send(res, 200, {
+        user: pointSync.owner ? publicUser(pointSync.owner) : null,
         order: { id: order.id, status: order.status, payable: order.payable, userId: order.userId },
       });
     } catch (e) {
