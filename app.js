@@ -1522,12 +1522,13 @@ actions.send = (id) => {
     "Поставить в очередь"
   );
 };
+function safeHex(value, fallback) { return /^#[0-9a-f]{6}$/i.test(String(value || "")) ? value : fallback; }
 function settingsPreviewMarkup(c = {}) {
   const heroImage = c.heroImage || "assets/hero.jpg";
   const loyaltyImage = c.loyaltyImage || "assets/story.jpg";
   return `<div class="settings-preview-site">
     <div class="settings-preview-hero" style="background-image:linear-gradient(90deg,#153f30e8 0%,#153f3090 48%,#153f301f 100%),url('${img(heroImage)}')">
-      <div class="settings-preview-hero-copy"><span>${esc(c.heroEyebrow || "Подзаголовок первого экрана")}</span><h3>${esc(c.heroTitle || "Макошь")}</h3><p>${esc(c.heroDescription || "Описание главной страницы появится здесь.")}</p><button type="button">Заказать на сайте →</button></div>
+      <div class="settings-preview-hero-copy"><span style="color:${safeHex(c.heroEyebrowColor, "#153f30")}">${esc(c.heroEyebrow || "Подзаголовок первого экрана")}</span><h3 style="color:${safeHex(c.heroTitleColor, "#000000")}">${esc(c.heroTitle || "Макошь")}</h3><p>${esc(c.heroDescription || "Описание главной страницы появится здесь.")}</p><button type="button">Заказать на сайте →</button></div>
     </div>
     <div class="settings-preview-loyalty"><img src="${img(loyaltyImage)}" alt=""><div><small>Бонусная программа</small><h3>${esc(c.loyaltyTitle || "Условия бонусной программы")}</h3><p>${esc(c.loyaltyDescription || "Описание бонусной программы появится здесь.")}</p></div></div>
     <div class="settings-preview-contact"><b>Контакты</b><span>${esc([c.contactAddress, c.contactHours, c.contactPhone].filter(Boolean).join(" · ") || "Адрес, часы работы и телефон")}</span></div>
@@ -1540,6 +1541,7 @@ function refreshSettingsPreview() {
   const value = (name) => form.elements[name]?.value || "";
   const next = {
     heroEyebrow: value("heroEyebrow"), heroTitle: value("heroTitle"), heroDescription: value("heroDescription"),
+    heroEyebrowColor: value("heroEyebrowColor"), heroTitleColor: value("heroTitleColor"),
     heroImage: value("heroImageUrl") || state.content?.heroImage, loyaltyTitle: value("loyaltyTitle"),
     loyaltyDescription: value("loyaltyDescription"), loyaltyImage: value("loyaltyImageUrl") || state.content?.loyaltyImage,
     contactAddress: value("contactAddress"), contactHours: value("contactHours"), contactPhone: value("contactPhone"),
@@ -1573,7 +1575,9 @@ function settings() {
         checkbox("acceptOrders", "Принимать заказы", state.acceptOrders),
         "<h2>Контент витрины</h2>",
         input("heroEyebrow", "Подзаголовок первого экрана", c.heroEyebrow),
+        input("heroEyebrowColor", "Цвет подзаголовка", c.heroEyebrowColor || "#153f30", "color"),
         input("heroTitle", "Заголовок первого экрана", c.heroTitle),
+        input("heroTitleColor", "Цвет заголовка «Макошь»", c.heroTitleColor || "#000000", "color"),
         area("heroDescription", "Описание первого экрана", c.heroDescription, 1200),
         cmsImage("heroImage", "Изображение первого экрана", c.heroImage),
         input("loyaltyTitle", "Заголовок бонусной программы", c.loyaltyTitle),
@@ -1629,6 +1633,8 @@ actions.settings = async () => {
       content: {
         heroEyebrow: form.querySelector("[name=heroEyebrow]").value,
         heroTitle: form.querySelector("[name=heroTitle]").value,
+        heroEyebrowColor: form.querySelector("[name=heroEyebrowColor]").value,
+        heroTitleColor: form.querySelector("[name=heroTitleColor]").value,
         heroDescription: form.querySelector("[name=heroDescription]").value,
         heroImage: await readCmsImage(form, "heroImage", c.heroImage),
         loyaltyTitle: form.querySelector("[name=loyaltyTitle]").value,

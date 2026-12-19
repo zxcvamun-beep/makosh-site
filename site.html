@@ -1085,6 +1085,8 @@ async function applyCmsContent(){
     text(".hero-copy .eyebrow",c.heroEyebrow);
     text(".hero-copy h1",c.heroTitle);
     text(".hero-copy p",c.heroDescription);
+    if(/^#[0-9a-f]{6}$/i.test(c.heroEyebrowColor||"")){const n=document.querySelector(".hero-copy .eyebrow");if(n)n.style.color=c.heroEyebrowColor}
+    if(/^#[0-9a-f]{6}$/i.test(c.heroTitleColor||"")){const n=document.querySelector(".hero-copy h1");if(n)n.style.color=c.heroTitleColor}
     text(".promo-copy h2",c.loyaltyTitle);
     text(".promo-copy p",c.loyaltyDescription);
     text(".map-address",[c.contactAddress,c.contactPhone,c.contactHours].filter(Boolean).join(" · "));

@@ -43,6 +43,8 @@ function create({
   const contentDefaults = {
     heroEyebrow: "Вкусно в Зернограде · с заботой о гостях",
     heroTitle: "Макошь",
+    heroEyebrowColor: "#153f30",
+    heroTitleColor: "#000000",
     heroDescription: "Пицца, стрит-фуд, WOK и любимые блюда на каждый день.",
     heroImage: "assets/hero.jpg",
     loyaltyTitle: "Условия бонусной программы",
@@ -66,6 +68,11 @@ function create({
       return image;
     fail(400, "Изображение должно быть JPEG, PNG, GIF или WebP.");
   };
+  const contentColor = (value, fallback) => {
+    const color = String(value ?? fallback);
+    if (!/^#[0-9a-f]{6}$/i.test(color)) fail(400, "Выберите цвет из палитры.");
+    return color;
+  };
   function normalizeContent(value, previous = {}) {
     const raw = value && typeof value === "object" ? value : {};
     return {
@@ -73,6 +80,8 @@ function create({
       ...previous,
       heroEyebrow: contentField(raw.heroEyebrow ?? previous.heroEyebrow, 160),
       heroTitle: contentField(raw.heroTitle ?? previous.heroTitle, 160),
+      heroEyebrowColor: contentColor(raw.heroEyebrowColor ?? previous.heroEyebrowColor, "#153f30"),
+      heroTitleColor: contentColor(raw.heroTitleColor ?? previous.heroTitleColor, "#000000"),
       heroDescription: contentField(raw.heroDescription ?? previous.heroDescription, 1200),
       heroImage: contentImage(raw.heroImage ?? previous.heroImage),
       loyaltyTitle: contentField(raw.loyaltyTitle ?? previous.loyaltyTitle, 200),

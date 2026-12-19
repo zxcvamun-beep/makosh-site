@@ -44,6 +44,8 @@ module.exports = async function createState({ db, dataDir, readJson, writeJson }
       content: {
         heroEyebrow: "Вкусно в Зернограде · с заботой о гостях",
         heroTitle: "Макошь",
+        heroEyebrowColor: "#153f30",
+        heroTitleColor: "#000000",
         heroDescription:
           "Пицца, стрит-фуд, WOK и любимые блюда на каждый день. Заходите к нам или заказывайте с доставкой — вкусный повод собраться вместе всегда найдётся.",
         heroImage: "assets/hero.jpg",
