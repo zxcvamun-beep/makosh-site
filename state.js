@@ -6,6 +6,36 @@ const { fail } = require("./common");
 module.exports = async function createState({ db, dataDir, readJson, writeJson }) {
   const defaults = {
     orders: [],
+    certificates: [
+      {
+        id: "bronze",
+        name: "БРОНЗОВЫЙ",
+        discountPercent: 7,
+        redemptionPercent: 7,
+        conditions: [{ id: "bronze-purchase", type: "purchase_sum", operator: "gte", value: 10000 }],
+      },
+      {
+        id: "silver",
+        name: "СЕРЕБРЯНЫЙ",
+        discountPercent: 10,
+        redemptionPercent: 10,
+        conditions: [{ id: "silver-purchase", type: "purchase_sum", operator: "gte", value: 20000 }],
+      },
+      {
+        id: "gold",
+        name: "ЗОЛОТОЙ",
+        discountPercent: 15,
+        redemptionPercent: 15,
+        conditions: [{ id: "gold-purchase", type: "purchase_sum", operator: "gte", value: 50000 }],
+      },
+      {
+        id: "platinum",
+        name: "ПЛАТИНОВЫЙ",
+        discountPercent: 20,
+        redemptionPercent: 20,
+        conditions: [{ id: "platinum-purchase", type: "purchase_sum", operator: "gte", value: 100000 }],
+      },
+    ],
     settings: {
       notice: "",
       acceptOrders: true,

@@ -502,6 +502,7 @@ function route() {
 const endpoints = {
   adminOrders: "orders",
   adminStatistics: "orders",
+  adminCertificates: "certificates",
   adminProducts: "menu",
   adminNews: "news",
   adminClients: "users",
@@ -589,6 +590,7 @@ function paint() {
     adminSettings: settings,
     adminEmployees: employees,
     adminSecurity: employees,
+    adminCertificates: certificates,
   }[page];
   content.innerHTML = renderer
     ? renderer()
@@ -611,6 +613,7 @@ function paint() {
       filterList();
     };
   filterList();
+  if (page === "adminCertificates") wireCertificates();
 }
 function filters(placeholder, choices) {
   return row(
@@ -644,12 +647,163 @@ function dashboard() {
     ["Публикации", n.items.filter((x) => x.published !== false).length, "Newspaper"],
     ["Черновики", n.items.filter((x) => x.published === false).length, "Pencil"],
   ];
+  const quick = quickAccess();
+  return stack('<div class="ob-summary">' + stats(overview) + "</div>", o ? orderBoard(o, boardView, boardLimit, esc, true, false) : "", quick);
+}
+function quickAccess() {
   const links = ["adminNews", "adminOrders", "adminCampaigns", "support"]
     .map((key) => pages.find((p) => p[0] === key))
     .filter(allowed);
-  const quick = card("<h2>Быстрый доступ</h2>" + row(links.map(([k, label, i]) =>
+  return card("<h2>Быстрый доступ</h2>" + row(links.map(([k, label, i]) =>
     `<a class="btn" href="#${k}">${icon(i)}${label}</a>`).join("")));
-  return stack('<div class="ob-summary">' + stats(overview) + "</div>", o ? orderBoard(o, boardView, boardLimit, esc, true, false) : "", quick);
+}
+const certificateTypes = {
+  purchase_sum: "Сумма покупок",
+  orders_count: "Количество заказов",
+  points: "Баллы",
+};
+const certificateOperators = {
+  gte: "больше или равно",
+  gt: "больше",
+  lte: "меньше или равно",
+  lt: "меньше",
+};
+function certificateId() {
+  return globalThis.crypto?.randomUUID?.() || "cert-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+}
+function certificateDefault() {
+  return {
+    id: certificateId(),
+    name: "НОВЫЙ СТАТУС",
+    discountPercent: 0,
+    redemptionPercent: 0,
+    conditions: [{ id: certificateId(), type: "purchase_sum", operator: "gte", value: 0 }],
+  };
+}
+function certificateCondition(condition, statusId) {
+  const unit = condition.type === "points" ? "баллов" : condition.type === "orders_count" ? "шт." : "₽";
+  return `<div class="certificate-condition" data-condition-id="${esc(condition.id)}">
+    <button type="button" class="plain danger certificate-remove-condition" data-cert-action="remove-condition" data-cert-id="${esc(statusId)}" data-condition-id="${esc(condition.id)}" aria-label="Удалить условие">×</button>
+    <span>когда</span>
+    <select data-cert-field="condition.type" aria-label="Тип условия">${options(certificateTypes, condition.type)}</select>
+    <select data-cert-field="condition.operator" aria-label="Оператор">${options(certificateOperators, condition.operator)}</select>
+    <input data-cert-field="condition.value" type="number" min="0" step="0.01" value="${esc(condition.value)}" aria-label="Значение условия">
+    <span class="certificate-unit">${unit}</span>
+    <button type="button" class="certificate-or" data-cert-action="add-condition" data-cert-id="${esc(statusId)}">или...</button>
+  </div>`;
+}
+function certificates() {
+  const items = Array.isArray(state.items) ? state.items : [];
+  const rows = items.map((item, index) => `<article class="certificate-card" draggable="true" data-cert-id="${esc(item.id)}">
+    <div class="certificate-top">
+      <div class="certificate-field certificate-name"><label>Название статуса<input data-cert-field="name" value="${esc(item.name)}" maxlength="120"></label></div>
+      <div class="certificate-field"><label>Процент скидки/бонуса<input data-cert-field="discountPercent" type="number" min="0" max="100" step="0.01" value="${esc(item.discountPercent)}"><span class="certificate-suffix">%</span></label></div>
+      <div class="certificate-field"><label>Процент списания<input data-cert-field="redemptionPercent" type="number" min="0" max="100" step="0.01" value="${esc(item.redemptionPercent)}"><span class="certificate-suffix">%</span></label></div>
+      <div class="certificate-actions">
+        <button type="button" class="plain certificate-move" data-cert-action="move-up" data-cert-id="${esc(item.id)}" aria-label="Переместить выше" ${index === 0 ? "disabled" : ""}>↕</button>
+        <button type="button" class="plain danger certificate-delete" data-cert-action="remove-status" data-cert-id="${esc(item.id)}" aria-label="Удалить статус">${icon("Trash2")}</button>
+        ${index === items.length - 1 ? `<button type="button" class="plain certificate-add" data-cert-action="add-status" aria-label="Добавить статус">${icon("Plus")}</button>` : ""}
+      </div>
+    </div>
+    <div class="certificate-conditions">${(item.conditions || []).map((condition) => certificateCondition(condition, item.id)).join("")}</div>
+  </article>`).join("");
+  return `<section class="certificate-editor">
+    <div class="certificate-intro"><div><h2>Статусы лояльности</h2><p class="meta">Настройте условия перехода между статусами и бонусы клиента.</p></div><button type="button" class="primary" data-cert-action="add-status">${icon("Plus")}Добавить статус</button></div>
+    <div class="certificate-list">${rows || empty("Добавьте первый статус", "Ticket")}</div>
+    <div class="certificate-footer"><span class="meta">Изменения сохраняются после нажатия кнопки.</span><button type="button" class="primary" data-cert-action="save-certificates">Сохранить изменения</button></div>
+  </section>`;
+}
+function wireCertificates() {
+  const editor = content.querySelector(".certificate-editor");
+  if (!editor) return;
+  const findStatus = (id) => state.items.find((item) => String(item.id) === String(id));
+  let draggedId = "";
+  editor.addEventListener("dragstart", (event) => {
+    const card = event.target.closest("[data-cert-id]");
+    if (!card) return;
+    draggedId = card.dataset.certId;
+    card.classList.add("dragging");
+    event.dataTransfer?.setData("text/plain", draggedId);
+  });
+  editor.addEventListener("dragend", (event) => event.target.closest("[data-cert-id]")?.classList.remove("dragging"));
+  editor.addEventListener("dragover", (event) => event.preventDefault());
+  editor.addEventListener("drop", (event) => {
+    event.preventDefault();
+    const target = event.target.closest("[data-cert-id]");
+    const sourceId = draggedId || event.dataTransfer?.getData("text/plain");
+    if (!target || !sourceId || sourceId === target.dataset.certId) return;
+    const from = state.items.findIndex((item) => String(item.id) === String(sourceId));
+    const to = state.items.findIndex((item) => String(item.id) === String(target.dataset.certId));
+    if (from < 0 || to < 0) return;
+    const [item] = state.items.splice(from, 1);
+    state.items.splice(to, 0, item);
+    draggedId = "";
+    paint();
+  });
+  editor.addEventListener("input", (event) => {
+    const field = event.target.closest("[data-cert-field]");
+    const card = event.target.closest("[data-cert-id]");
+    if (!field || !card) return;
+    const item = findStatus(card.dataset.certId);
+    if (!item) return;
+    const key = field.dataset.certField;
+    const condition = event.target.closest("[data-condition-id]");
+    if (condition && key.startsWith("condition.")) {
+      const current = (item.conditions || []).find((x) => String(x.id) === String(condition.dataset.conditionId));
+      if (!current) return;
+      const conditionKey = key.slice("condition.".length);
+      current[conditionKey] = conditionKey === "value" ? Number(field.value) : field.value;
+      if (conditionKey === "type") {
+        const unit = condition.querySelector(".certificate-unit");
+        if (unit) unit.textContent = current.type === "points" ? "баллов" : current.type === "orders_count" ? "шт." : "₽";
+      }
+      return;
+    }
+    item[key] = ["discountPercent", "redemptionPercent"].includes(key) ? Number(field.value) : field.value;
+  });
+  editor.addEventListener("change", (event) => {
+    const field = event.target.closest("[data-cert-field]");
+    const condition = event.target.closest("[data-condition-id]");
+    const card = event.target.closest("[data-cert-id]");
+    if (!field || !condition || !card || !field.dataset.certField.startsWith("condition.")) return;
+    const item = findStatus(card.dataset.certId);
+    const current = item?.conditions?.find((x) => String(x.id) === String(condition.dataset.conditionId));
+    if (current) current[field.dataset.certField.slice(10)] = field.value;
+  });
+  editor.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-cert-action]");
+    if (!button || button.disabled) return;
+    const action = button.dataset.certAction;
+    const id = button.dataset.certId;
+    const item = findStatus(id);
+    if (action === "add-status") state.items.push(certificateDefault());
+    if (action === "remove-status") {
+      if (!confirm("Удалить этот статус лояльности?")) return;
+      state.items = state.items.filter((entry) => String(entry.id) !== String(id));
+    }
+    if (action === "add-condition" && item) item.conditions.push({ id: certificateId(), type: "purchase_sum", operator: "gte", value: 0 });
+    if (action === "remove-condition" && item && item.conditions.length > 1)
+      item.conditions = item.conditions.filter((entry) => String(entry.id) !== String(button.dataset.conditionId));
+    if (action === "move-up" || action === "move-down") {
+      const index = state.items.findIndex((entry) => String(entry.id) === String(id));
+      const next = action === "move-up" ? index - 1 : index + 1;
+      if (index >= 0 && next >= 0 && next < state.items.length)
+        [state.items[index], state.items[next]] = [state.items[next], state.items[index]];
+    }
+    if (action === "save-certificates") {
+      button.disabled = true;
+      try {
+        await api("admin/certificates", { items: state.items }, state.revision);
+        toast("Статусы сохранены");
+        await load();
+      } catch (error) {
+        toast(error.message);
+        button.disabled = false;
+      }
+      return;
+    }
+    paint();
+  });
 }
 function boardError(message) {
   const alert = content.querySelector(".ob-alert");
@@ -927,6 +1081,22 @@ async function ai(isNews) {
 actions.aiDish = () => ai(false);
 actions.aiNews = () => ai(true);
 function orders() {
+  // The orders endpoint returns the board object with counts and period totals.
+  // Render the same operational view as the dashboard inside the Orders tab.
+  if (state.orders && state.orders.counts && Array.isArray(state.orders.orders)) {
+    const data = state.orders;
+    const clients = new Set(data.orders.map((order) => order.userId || order.userEmail).filter(Boolean)).size;
+    const overview = [
+      ["Активные заказы", boardTotal(data.counts, "active"), "ShoppingBag"],
+      ["Оборот", rub(data.site?.turnover || 0), "Banknote"],
+      ["Клиенты", clients, "Users"],
+    ];
+    return stack(
+      '<div class="ob-summary">' + stats(overview) + "</div>",
+      orderBoard(data, boardView, boardLimit, esc, true, false),
+      quickAccess()
+    );
+  }
   const periods = { day: "День", week: "Неделя", month: "Месяц", halfyear: "Полгода", year: "Год" };
   return stack(
     row(filters("Заказ, клиент или телефон", { "": "Все статусы", ...statuses }) + select("period", "Период", periods, period), "period-picker"),
@@ -955,7 +1125,9 @@ function orders() {
   );
 }
 actions.order = (id) => {
-  const source = page === "adminDashboard" ? state.orders.orders : page === "adminUser" ? state.orders : state.orders;
+  const source = page === "adminDashboard" || page === "adminOrders"
+    ? state.orders.orders
+    : page === "adminUser" ? state.orders : state.orders;
   const o = find(source || [], id);
   popup(
     "Заказ № " + id.slice(0, 8),

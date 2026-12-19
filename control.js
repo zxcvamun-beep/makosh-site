@@ -151,6 +151,19 @@ function create({
         return send(res, 200, { ok: true });
       }
     }
+    if (route === "certificates") {
+      const current = Array.isArray(state.read("certificates")) ? state.read("certificates") : [];
+      const rev = revision(current);
+      if (req.method === "GET") return send(res, 200, { items: current, revision: rev });
+      if (req.method === "POST") {
+        check(req, rev);
+        if (!Array.isArray(b.items) || b.items.length > 100)
+          fail(400, "Передайте список статусов.");
+        const items = b.items.map((raw, index) => normalizeCertificate(raw, index));
+        await state.write("certificates", items);
+        return send(res, 200, { ok: true, items, revision: revision(items) });
+      }
+    }
     const users = readUsers().slice();
     if (route === "revoke" && req.method === "POST") {
       if (!users.some((u) => u.id === b.userId && staff(u))) fail(404, "Сотрудник не найден.");
@@ -192,6 +205,43 @@ function create({
       }
     }
     fail(404, "Маршрут не найден.");
+  }
+  function normalizeCertificate(raw, index) {
+    const value = raw && typeof raw === "object" ? raw : {};
+    const percentage = (input) => {
+      const number = Number(input);
+      if (!Number.isFinite(number) || number < 0 || number > 100) fail(400, "Проценты должны быть от 0 до 100.");
+      return Math.round(number * 100) / 100;
+    };
+    const amount = (input) => {
+      const number = Number(input);
+      if (!Number.isFinite(number) || number < 0 || number > 1000000000)
+        fail(400, "Порог условия указан неверно.");
+      return Math.round(number * 100) / 100;
+    };
+    const types = ["purchase_sum", "orders_count", "points"];
+    const operators = ["gte", "gt", "lte", "lt"];
+    const conditions = Array.isArray(value.conditions) ? value.conditions : [];
+    return {
+      id: field(value.id || randomUUID(), 80, true),
+      name: field(value.name, 120, true),
+      discountPercent: percentage(value.discountPercent),
+      redemptionPercent: percentage(value.redemptionPercent),
+      conditions: (conditions.length ? conditions : [{ type: "purchase_sum", operator: "gte", value: 0 }])
+        .slice(0, 20)
+        .map((condition) => {
+          const item = condition && typeof condition === "object" ? condition : {};
+          if (!types.includes(item.type) || !operators.includes(item.operator))
+            fail(400, "Проверьте тип и оператор условия.");
+          return {
+            id: field(item.id || randomUUID(), 80, true),
+            type: item.type,
+            operator: item.operator,
+            value: amount(item.value),
+          };
+        }),
+      sort: index,
+    };
   }
   async function credentials(password) {
     if (typeof password !== "string" || password.length < 12 || password.length > 200)
