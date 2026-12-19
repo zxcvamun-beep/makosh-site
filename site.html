@@ -197,14 +197,15 @@ footer { margin-top: auto; flex-shrink: 0; }
 .admin-user-detail .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:16px 0}
 
 
-.news-toast{position:fixed;right:18px;left:auto;bottom:108px;z-index:70;width:min(320px,calc(100vw - 36px));background:#241a12;border:1px solid var(--line,#4b3828);border-radius:16px;padding:16px 18px 14px;box-shadow:0 16px 40px #000a;color:var(--cream,#f5e6d3)}
-.news-toast-image{display:block;width:100%;max-height:150px;object-fit:cover;border-radius:9px;margin:0 0 10px}.news-toast-image[hidden]{display:none!important}
-.news-toast-label{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--gold,#c68b45);font-weight:bold;margin-bottom:6px}
-.news-toast-title{font:18px/1.25 Georgia,serif;margin:0 0 8px;color:var(--cream,#f5e6d3)}
-.news-toast-body{font-size:13px;line-height:1.55;color:#d1c1ad;max-height:4.6em;overflow:hidden;margin-bottom:10px;white-space:pre-wrap}
-.news-toast-link{font-size:12px;font-weight:bold;color:var(--gold2,#d4a574)}
-.news-toast-close{position:absolute;top:8px;right:10px;border:0;background:transparent;color:#a8957e;font-size:20px;line-height:1;cursor:pointer;padding:2px 6px}
-.news-toast-close:hover{color:var(--cream,#f5e6d3)}
+.news-toast{position:fixed;right:18px;left:auto;bottom:108px;z-index:70;width:min(320px,calc(100vw - 36px));overflow:hidden;background:linear-gradient(155deg,#2b2017 0%,#20160f 75%);border:1px solid rgba(255,245,230,.86);border-radius:18px;padding:18px 18px 16px;box-shadow:0 20px 55px #000b,0 0 0 1px #8e6e4a33;color:#f6eadb;animation:newsToastIn .28s ease-out}
+.news-toast::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,#d35d39,#e0a263,transparent);opacity:.9}.news-toast-image{display:block;width:100%;height:150px;object-fit:cover;border-radius:10px;margin:0 0 12px;background:#151d28}.news-toast-image[hidden]{display:none!important}
+.news-toast-label{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:#d76543;font-weight:800;margin:0 0 9px}
+.news-toast-title{font:700 20px/1.18 Arial,sans-serif;letter-spacing:-.2px;margin:0 0 8px;color:#fff8ee}
+.news-toast-body{font:13px/1.5 Arial,sans-serif;color:#d8c8b7;max-height:4.5em;overflow:hidden;margin:0 0 13px;white-space:pre-wrap}
+.news-toast-link{display:inline-flex;align-items:center;gap:4px;font:700 12px/1 Arial,sans-serif;color:#df6847;text-decoration:none}.news-toast-link:hover{color:#f18a62}
+.news-toast-close{position:absolute;top:9px;right:9px;z-index:1;border:0;background:transparent;color:#a99b8c;font:22px/1 Arial,sans-serif;cursor:pointer;padding:1px 5px}.news-toast-close:hover{color:#fff8ee;background:transparent}
+@keyframes newsToastIn{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:520px){.news-toast{right:12px;bottom:86px;width:min(330px,calc(100vw - 24px));padding:16px}.news-toast-image{height:140px}}
 
 
 .tab-count{display:inline-block;min-width:1.2em;padding:1px 7px;border-radius:10px;background:#5a351d;color:var(--gold2,#d4a574);font-size:11px;margin-left:4px}
@@ -470,7 +471,7 @@ footer { margin-top: auto; flex-shrink: 0; }
 <body>
 <div id="newsToast" class="news-toast" hidden>
   <button type="button" class="news-toast-close" id="newsToastClose" aria-label="Закрыть">×</button>
-  <div class="news-toast-label">Новость</div>
+  <div class="news-toast-label">НОВОСТЬ</div>
   <img id="newsToastImage" class="news-toast-image" alt="" hidden>
   <div class="news-toast-title" id="newsToastTitle"></div>
   <div class="news-toast-body" id="newsToastBody"></div>
