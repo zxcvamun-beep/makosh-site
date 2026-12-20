@@ -103,7 +103,6 @@ const pages = [
   ["adminStatistics", "Статистика", "ChartNoAxesCombined", "operator"],
   ["adminOperations", "Операции", "History"],
   ["adminClients", "Клиенты", "Users", "operator", "Работа с гостями"],
-  ["adminCampaigns", "Рассылки", "Mail"],
   ["adminOrders", "Заказы", "ClipboardList", "operator"],
   ["support", "Сообщения", "MessagesSquare", "operator"],
   ["adminProducts", "Товары и услуги", "UtensilsCrossed", "editor", "Контент"],
@@ -565,7 +564,7 @@ function route() {
       (p) =>
         (p[4] ? `<small>${p[4]}</small>` : "") +
         (allowed(p)
-          ? `<a href="#${p[0]}" class="${page === p[0] ? "active" : ""}">${icon(p[2])}${p[1]}${p[0] === "adminCampaigns" ? "<b>New</b>" : ""}</a>`
+          ? `<a href="#${p[0]}" class="${page === p[0] ? "active" : ""}">${icon(p[2])}${p[1]}</a>`
           : "")
     )
     .join("");
@@ -581,7 +580,6 @@ const endpoints = {
   adminNews: "news",
   adminClients: "users",
   adminSettings: "settings",
-  adminCampaigns: "mail",
   adminEmployees: "staff",
   adminSecurity: "staff",
   support: "conversations",
@@ -608,6 +606,10 @@ async function load(silent = false) {
         next = { orders: normalizeOrderData(orders), users };
       }
     } else if (page === "adminUser") next = await get("users/" + encodeURIComponent(profileId));
+    else if (page === "adminAI") {
+      const [settings, menu, mail] = await Promise.all([get("settings"), get("menu"), get("mail")]);
+      next = { settings, menu, ...mail };
+    }
     else if (endpoints[page]) {
       const route = ["adminOrders", "adminStatistics", "adminOperations"].includes(page)
         ? endpoints[page] + "?period=" + encodeURIComponent(period)
@@ -660,7 +662,7 @@ function paint() {
     adminProducts: products,
     adminNews: news,
     adminClients: clients,
-    adminCampaigns: campaigns,
+    adminAI: udsAI,
     support: messages,
     adminOperations: operations,
     adminSettings: settings,
@@ -758,7 +760,7 @@ function dashboard() {
   </section>`;
 }
 function quickAccess() {
-  const links = ["adminNews", "adminOrders", "adminCampaigns", "support"]
+  const links = ["adminNews", "adminOrders", "support"]
     .map((key) => pages.find((p) => p[0] === key))
     .filter(allowed);
   return card("<h2>Быстрый доступ</h2>" + row(links.map(([k, label, i]) =>
@@ -1360,7 +1362,7 @@ function clients() {
           filtered(
             u.banned ? "no" : "yes",
             row(
-              info(u.name, u.phone || u.email) +
+              info(u.name, (u.phone || u.email || "Контакты не указаны") + (u.birthDate ? " · Дата рождения: " + birthdayDate(u.birthDate) : "")) +
                 info(rub(u.stats.turnover), "Заказов " + u.stats.orderCount) +
                 (u.banned ? pill("Заблокирован", false) : "") +
                 btn("client", "Карточка", "ChevronRight", u.id)
@@ -1386,7 +1388,7 @@ function userProfile() {
     row(btn("backClients", "Назад к клиентам", "ArrowLeft"), "title"),
     card(
       "<h2>" + esc(u.name || "Клиент") + "</h2>" +
-        info(u.phone || u.email || "Контакты не указаны", "Регистрация " + date(u.createdAt)) +
+        info(u.phone || u.email || "Контакты не указаны", "Регистрация " + date(u.createdAt) + (u.birthDate ? " · Дата рождения: " + birthdayDate(u.birthDate) : "")) +
         `<div class="profile-turnover"><div class="profile-turnover-heading"><h3>Оборот клиента</h3><strong>${rub(selectedTurnover)}</strong></div><div class="profile-turnover-tabs">${Object.entries(turnoverPeriods).map(([key, label]) => `<button type="button" class="${key === selectedPeriod ? "selected" : ""}" data-action="userTurnover" data-id="${key}">${label}</button>`).join("")}</div></div>` +
         `<div class="user-loyalty-editor"><h3>Баллы и сертификат</h3><div class="grid"><label>Баллы на профиле<input id="userPointsEditor" type="number" min="0" step="1" value="${esc(u.points || 0)}"></label><label>Сертификат<select id="userCertificateEditor">${certificateOptions}</select></label></div><button type="button" class="primary" data-action="saveUserProfile" data-id="${esc(u.id)}">Сохранить баллы и сертификат</button><p class="meta">Пустой сертификат включает автоматический расчёт по условиям.</p></div>`
     ),
@@ -1510,7 +1512,7 @@ function campaigns() {
       const badge = Object.keys(counts)
         .map((k) => pill(states[k] + " · " + counts[k], k === "accepted"))
         .join("");
-      return `<div class="item stack">${row(info(c.subject, segments[c.segment] + " · " + date(c.createdAt)) + (counts.queued ? btn("cancelCampaign", "Остановить", "X", c.id) : ""))}${row(badge)}
+      return `<div class="item stack">${row(info(c.subject, (segments[c.segment] || "Персональная рассылка") + " · " + date(c.createdAt)) + (counts.queued ? btn("cancelCampaign", "Остановить", "X", c.id) : ""))}${row(badge)}
   <details><summary>Журнал отправки</summary><p class="text">${esc(c.body)}</p>${c.logs.map((j) => `<div class="item"><b>${states[j.state]} · ${esc(j.id.slice(0, 8))}</b> ${esc(j.providerId)}${j.events.map((e) => `<div class="meta">${date(e.time)} · ${esc(e.message)}</div>`).join("")}</div>`).join("")}</details></div>`;
     })
     .join("");
@@ -1564,6 +1566,121 @@ actions.send = (id) => {
       if (!state.segments[d.segment]) throw Error("Сегмент пуст.");
       if (confirm("Отправить письма группе «" + options[d.segment] + "»?"))
         return mutate("campaigns", { templateId: id, segment: d.segment }, state.revision);
+    },
+    "Поставить в очередь"
+  );
+};
+function birthdayDate(value) {
+  if (!value) return "—";
+  return new Date(value + "T00:00:00").toLocaleDateString("ru-RU");
+}
+function birthdayRows() {
+  const items = state.birthdays || [];
+  if (!items.length) return empty("Пользователи с датой рождения пока не зарегистрированы", "Gift");
+  return items.map((item) => {
+    const contact = item.email || "E-mail не указан";
+    const when = item.daysUntil === 0 ? "Сегодня" : "через " + item.daysUntil + " дн.";
+    return line(
+      info(item.name, birthdayDate(item.nextDate) + " · " + when + " · " + contact) +
+        pill(item.points + " баллов", true) +
+        btn("birthdayPoints", "Начислить баллы", "Gift", item.userId) +
+        (item.email ? btn("birthdayMail", "Отправить поздравление", "Send", item.userId) : "")
+    );
+  }).join("");
+}
+function udsAI() {
+  const settings = state.settings || {};
+  const c = settings.content || {};
+  const menu = state.menu?.items || [];
+  return stack(
+    card(
+      row("<div><h2>Тексты и описания</h2><p class=\"hint\">Изменяйте тексты сайта вручную. Дата рождения клиентов хранится отдельно и не редактируется.</p></div>", "spread title") +
+        `<form class="uds-ai-content-form">${grid(
+          input("heroEyebrow", "Подзаголовок первого экрана", c.heroEyebrow),
+          input("heroTitle", "Заголовок первого экрана", c.heroTitle),
+          area("heroDescription", "Описание первого экрана", c.heroDescription, 1200),
+          input("loyaltyTitle", "Заголовок бонусной программы", c.loyaltyTitle),
+          area("loyaltyDescription", "Описание бонусной программы", c.loyaltyDescription, 1600),
+          area("bookingHint", "Подсказка для бронирования", c.bookingHint, 300)
+        )}<button type="button" class="primary" data-action="saveAiContent">Сохранить тексты</button></form>`
+    ),
+    card(
+      row("<div><h2>Описания блюд</h2><p class=\"hint\">Описание каждого блюда можно менять прямо из UDS AI.</p></div>", "spread title") +
+        (menu.map((item) => line(info(item.name, item.cat + " · " + (item.desc || "Описание не задано")) + edit("aiDescription", item.id))).join("") || empty("Меню пока пустое", "UtensilsCrossed"))
+    ),
+    card(
+      row("<div><h2>Предстоящие дни рождения</h2><p class=\"hint\">Список обновляется автоматически. Для отправки письма нужен e-mail клиента и настроенная почта Resend.</p></div>", "spread title") +
+        birthdayRows()
+    ),
+    campaigns()
+  );
+}
+actions.saveAiContent = async (_, button) => {
+  const form = content.querySelector(".uds-ai-content-form");
+  if (!form) return;
+  const c = state.settings?.content || {};
+  const value = (name) => form.elements[name]?.value || "";
+  await api("admin/settings", {
+    notice: state.settings?.notice || "",
+    acceptOrders: state.settings?.acceptOrders !== false,
+    content: {
+      ...c,
+      heroEyebrow: value("heroEyebrow"),
+      heroTitle: value("heroTitle"),
+      heroDescription: value("heroDescription"),
+      loyaltyTitle: value("loyaltyTitle"),
+      loyaltyDescription: value("loyaltyDescription"),
+      bookingHint: value("bookingHint"),
+    },
+  }, state.settings?.revision);
+  toast("Тексты сохранены");
+  await load();
+};
+actions.aiDescription = (id) => {
+  const item = (state.menu?.items || []).find((x) => String(x.id) === String(id));
+  if (!item) return;
+  popup(
+    "Описание блюда",
+    `<p><b>${esc(item.name)}</b></p>` + area("desc", "Описание", item.desc || "", 400),
+    async (d) => {
+      await api("admin/menu", { ...item, desc: d.desc }, state.menu.revision);
+      modal.close();
+      toast("Описание блюда сохранено");
+      await load();
+    },
+    "Сохранить"
+  );
+};
+actions.birthdayPoints = (id) => {
+  const item = (state.birthdays || []).find((x) => String(x.userId) === String(id));
+  if (!item) return;
+  popup(
+    "Начислить баллы",
+    info(item.name, "Сейчас на профиле: " + item.points + " баллов") + input("pointsDelta", "Сколько начислить", "100", "number", 'min="1" max="1000000000" required'),
+    async (d) => {
+      const pointsDelta = Number(d.pointsDelta);
+      if (!Number.isInteger(pointsDelta) || pointsDelta < 1) throw Error("Введите целое положительное число.");
+      await api("admin/users/" + encodeURIComponent(id), { pointsDelta });
+      modal.close();
+      toast("Баллы начислены");
+      await load();
+    },
+    "Начислить"
+  );
+};
+actions.birthdayMail = (id) => {
+  const item = (state.birthdays || []).find((x) => String(x.userId) === String(id));
+  if (!item?.email) return toast("У пользователя нет e-mail");
+  popup(
+    "Поздравление с днём рождения",
+    info(item.name, item.email) +
+      input("subject", "Тема письма", "С днём рождения от кафе «Макошь»", "text", 'required maxlength="150"') +
+      area("body", "Текст письма", `Поздравляем, ${item.name}! Желаем отличного дня и ждём вас в кафе «Макошь».`, 8000),
+    async (d) => {
+      await api("admin/birthday-mail", { userId: id, subject: d.subject, body: d.body }, state.revision);
+      modal.close();
+      toast("Поздравление поставлено в очередь");
+      await load();
     },
     "Поставить в очередь"
   );

@@ -20,7 +20,7 @@ DATA_DIR содержит users.json и sessions.json, menu.json из menu_seed.
 |#adminStatistics, сводка клиентов|#adminStatistics · Статистика|Счётчики и оборот сайта|
 |#adminOperations|#adminOperations · Операции|Аудит запросов сотрудников|
 |#profile, #adminClients, #adminUser/id|#adminClients · Клиенты|Карточки, заказы, блокировка|
-|#adminCampaigns|#adminCampaigns · Рассылки New|Шаблоны, сегменты, запуск и журнал|
+|#adminAI|#adminAI · UDS AI|Редактирование текстов, дни рождения, шаблоны и журнал рассылок|
 |#adminOrders|#adminOrders · Заказы|Список, состав, статусы|
 |#adminFeedback, #reviews|#adminFeedback · Обратная связь|Заглушка, входящих отзывов нет|
 |#support|#support · Сообщения|Диалог, ответ и удаление|

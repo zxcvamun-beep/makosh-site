@@ -28,6 +28,33 @@ module.exports = function mail({ state, readUsers, readOrders, send, origin }) {
       inactive: all.filter((s) => (last.get(s.userId) || 0) < Date.now() - 30 * day),
     };
   }
+  function birthdays() {
+    const today = new Date();
+    const start = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+    return readUsers()
+      .filter((u) => customer(u) && !u.banned && /^\d{4}-\d{2}-\d{2}$/.test(String(u.birthDate || "")))
+      .map((u) => {
+        const [year, month, dayOfMonth] = u.birthDate.split("-").map(Number);
+        let nextYear = today.getUTCFullYear();
+        let next = Date.UTC(nextYear, month - 1, dayOfMonth);
+        if (next < start) {
+          nextYear++;
+          next = Date.UTC(nextYear, month - 1, dayOfMonth);
+        }
+        const age = nextYear - year;
+        return {
+          userId: u.id,
+          name: u.name,
+          email: u.email || null,
+          birthDate: u.birthDate,
+          nextDate: new Date(next).toISOString().slice(0, 10),
+          daysUntil: Math.round((next - start) / day),
+          age,
+          points: Number(u.points) || 0,
+        };
+      })
+      .sort((a, b) => a.daysUntil - b.daysUntil);
+  }
   function enqueue(data, sub, campaign) {
     data.jobs.push({
       id: id(),
@@ -132,7 +159,7 @@ module.exports = function mail({ state, readUsers, readOrders, send, origin }) {
           }));
         return { ...c, logs };
       });
-      return send(res, 200, { templates: data.templates, segments, campaigns, enabled, revision: rev });
+      return send(res, 200, { templates: data.templates, segments, campaigns, birthdays: birthdays(), enabled, revision: rev });
     }
     const cancel = route.match(/^campaigns\/([^/]+)\/cancel$/);
     if (req.method === "POST" && cancel) {
@@ -192,6 +219,41 @@ module.exports = function mail({ state, readUsers, readOrders, send, origin }) {
       await save(data);
       return send(res, 202, { id: campaign.id, count: list.length });
     }
+    if (req.method === "POST" && route === "birthday-mail") {
+      ready();
+      const user = readUsers().find((item) => String(item.id) === String(b.userId) && customer(item) && !item.banned);
+      if (!user) fail(404, "Пользователь не найден.");
+      if (!user.email) fail(409, "У пользователя не указан e-mail Gmail.");
+      const subject = field(b.subject || "С днём рождения от кафе «Макошь»", 150, true);
+      const body = field(b.body, 8000, true);
+      if (/[\r\n]/.test(subject)) fail(400, "Тема должна быть одной строкой.");
+      const campaign = {
+        id: id(),
+        templateId: null,
+        subject,
+        body,
+        segment: "birthday",
+        userId: user.id,
+        createdAt: now(),
+        count: 1,
+      };
+      data.campaigns.unshift(campaign);
+      data.jobs.push({
+        id: id(),
+        subId: null,
+        userId: user.id,
+        recipientEmail: user.email,
+        campaignId: campaign.id,
+        direct: true,
+        state: "queued",
+        tries: 0,
+        due: Date.now(),
+        updatedAt: now(),
+        events: [],
+      });
+      await save(data);
+      return send(res, 202, { id: campaign.id, count: 1 });
+    }
     fail(404, "Маршрут не найден.");
   }
   function record(job, state, message) {
@@ -222,14 +284,14 @@ module.exports = function mail({ state, readUsers, readOrders, send, origin }) {
         );
         if (!job) return;
         const sub = data.subscriptions.find((s) => s.id === job.subId);
-        const user = readUsers().find((u) => u.id === sub?.userId);
+        const user = readUsers().find((u) => u.id === (job.userId || sub?.userId));
         const campaign = data.campaigns.find((c) => c.id === job.campaignId);
         if (
           !user ||
           user.banned ||
           !customer(user) ||
-          !sub ||
-          (campaign ? sub.status !== "active" : sub.status !== "pending" || Date.now() - sub.requested > day)
+          (!job.direct && !sub) ||
+          (!job.direct && (campaign ? sub.status !== "active" : sub.status !== "pending" || Date.now() - sub.requested > day))
         ) {
           record(job, "skipped", "Получатель недоступен или нет согласия");
           return await save(data);
@@ -238,16 +300,17 @@ module.exports = function mail({ state, readUsers, readOrders, send, origin }) {
           record(job, "failed", "Лимит повторов. Проверьте статус у провайдера.");
           return await save(data);
         }
-        const url =
-          origin +
-          "/api/subscription/" +
-          (campaign ? "unsubscribe?token=" + sub.unsubscribe : "confirm?token=" + sub.confirm);
+        const url = sub
+          ? origin +
+            "/api/subscription/" +
+            (campaign ? "unsubscribe?token=" + sub.unsubscribe : "confirm?token=" + sub.confirm)
+          : "";
         const payload = {
           from: process.env.MAIL_FROM,
-          to: [sub.email],
+          to: [job.recipientEmail || sub.email],
           subject: campaign?.subject || "Макошь · подтверждение подписки",
           text: campaign
-            ? campaign.body + "\n\nОтписаться от рассылки: " + url
+            ? campaign.body + (url ? "\n\nОтписаться от рассылки: " + url : "")
             : "Подтвердите подписку на новости кафе «Макошь» в течение суток:\n" +
               url +
               "\nЕсли вы не запрашивали подписку, проигнорируйте письмо.",

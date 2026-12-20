@@ -339,6 +339,15 @@ function normalizePhone(value) {
   return "+" + digits;
 }
 
+function normalizeBirthDate(value) {
+  const raw = String(value || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const date = new Date(raw + "T00:00:00.000Z");
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== raw) return null;
+  if (date.getTime() > Date.now()) return null;
+  return raw;
+}
+
 function send(res, status, payload) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
@@ -385,6 +394,7 @@ function publicUser(u) {
     name: u.name,
     email: u.email,
     phone: u.phone || null,
+    birthDate: u.birthDate || null,
     points: u.points || 0,
     certificateId: u.certificateId || null,
     role: u.role || "user",
@@ -653,6 +663,7 @@ function userProfile(user, orders) {
       name: user.name,
       email: user.email || null,
       phone: user.phone || null,
+      birthDate: user.birthDate || null,
       points: user.points || 0,
       certificateId: user.certificateId || null,
       createdAt: user.createdAt || null,
@@ -844,7 +855,7 @@ async function route(req, res, pathname) {
       if (content) return catalog.handle(req, res, content[1], content[2]);
       if (["staff", "settings", "revoke", "audit", "certificates"].includes(route))
         return control.handle(req, res, route);
-      if (/^(mail|templates|campaigns)(\/|$)/.test(route)) return mail.admin(req, res, route);
+      if (/^(mail|templates|campaigns|birthday-mail)(\/|$)/.test(route)) return mail.admin(req, res, route);
       if (route.startsWith("ai/")) limit("ai:" + sess.user.id, 15);
     }
   }
@@ -882,19 +893,26 @@ async function route(req, res, pathname) {
       const rawPhone = submittedPhone;
       const phone = normalizePhone(rawPhone);
       const legacyEmail = submittedEmail.toLowerCase();
+      const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(legacyEmail);
+      const birthDate = normalizeBirthDate(body.birthDate);
       const password = String(body.password || "");
-      if (pathname === "/api/register" && !phone)
-        return send(res, 400, { error: "Укажите корректный номер телефона." });
-      if (pathname === "/api/login" && !phone && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(legacyEmail))
-        return send(res, 400, { error: "Укажите номер телефона." });
+      if (pathname === "/api/register" && !phone && !validEmail)
+        return send(res, 400, { error: "Укажите корректный e-mail Gmail." });
+      if (pathname === "/api/register" && validEmail && !birthDate)
+        return send(res, 400, { error: "Укажите корректную дату рождения." });
+      if (pathname === "/api/login" && !phone && !validEmail)
+        return send(res, 400, { error: "Укажите e-mail Gmail или номер телефона." });
       if (password.length < 6 || password.length > 200) {
         return send(res, 400, { error: "Пароль должен содержать минимум 6 символов." });
       }
       const users = readUsers().slice();
 
       if (pathname === "/api/register") {
-        if (users.some((u) => u.phone && normalizePhone(u.phone) === phone)) {
+        if (phone && users.some((u) => u.phone && normalizePhone(u.phone) === phone)) {
           return send(res, 409, { error: "Этот номер телефона уже зарегистрирован." });
+        }
+        if (validEmail && users.some((u) => String(u.email || "").toLowerCase() === legacyEmail)) {
+          return send(res, 409, { error: "Этот e-mail уже зарегистрирован." });
         }
         const name = String(body.name || "")
           .trim()
@@ -906,8 +924,9 @@ async function route(req, res, pathname) {
         const user = {
           id: crypto.randomUUID(),
           name,
-          email: null,
-          phone,
+          email: validEmail ? legacyEmail : null,
+          phone: phone || null,
+          birthDate: validEmail ? birthDate : null,
           salt: credentials.salt,
           passwordHash: credentials.hash,
           points: 0,
@@ -930,7 +949,7 @@ async function route(req, res, pathname) {
         ? users.find((u) => u.phone && normalizePhone(u.phone) === phone)
         : users.find((u) => String(u.email || "").toLowerCase() === legacyEmail);
       if (!user || !(await verifyPassword(password, user))) {
-        return send(res, 401, { error: "Проверьте номер телефона и пароль." });
+        return send(res, 401, { error: "Проверьте e-mail или номер телефона и пароль." });
       }
       if (body.staff === true && !staff(user))
         return send(res, 403, { error: "Доступ только для сотрудников." });
@@ -1159,6 +1178,13 @@ async function route(req, res, pathname) {
         return send(res, 400, { error: "Укажите корректное количество баллов." });
       target.points = Math.floor(points);
     }
+    if (body.pointsDelta !== undefined) {
+      const delta = Number(body.pointsDelta);
+      const next = Math.floor(Number(target.points) || 0) + Math.floor(delta);
+      if (!Number.isFinite(delta) || !Number.isInteger(delta) || delta === 0 || next < 0 || next > 1000000000)
+        return send(res, 400, { error: "Укажите корректное изменение баллов." });
+      target.points = next;
+    }
     if (Object.hasOwn(body, "certificateId")) {
       const certificateId = String(body.certificateId || "").trim();
       const certificates = Array.isArray(state.read("certificates")) ? state.read("certificates") : [];
@@ -1195,6 +1221,7 @@ async function route(req, res, pathname) {
           name: u.name,
           email: u.email,
           phone: u.phone || null,
+          birthDate: u.birthDate || null,
           role: u.role || "user",
           banned: !!u.banned,
           points: u.points || 0,
