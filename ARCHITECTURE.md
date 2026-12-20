@@ -20,7 +20,7 @@ DATA_DIR содержит users.json и sessions.json, menu.json из menu_seed.
 |#adminStatistics, сводка клиентов|#adminStatistics · Статистика|Счётчики и оборот сайта|
 |#adminOperations|#adminOperations · Операции|Аудит запросов сотрудников|
 |#profile, #adminClients, #adminUser/id|#adminClients · Клиенты|Карточки, заказы, блокировка|
-|#adminAI|#adminAI · UDS AI|Редактирование текстов, дни рождения, шаблоны и журнал рассылок|
+|#adminAI|#adminAI · Макошь AI|Редактирование текстов, дни рождения, шаблоны и журнал рассылок|
 |#adminOrders|#adminOrders · Заказы|Список, состав, статусы|
 |#adminFeedback, #reviews|#adminFeedback · Обратная связь|Заглушка, входящих отзывов нет|
 |#support|#support · Сообщения|Диалог, ответ и удаление|
@@ -31,7 +31,7 @@ DATA_DIR содержит users.json и sessions.json, menu.json из menu_seed.
 |#adminTraffic|#adminTraffic · Источники трафика|Заглушка|
 |#adminSecurity|#adminSecurity · Безопасность|Отзыв сессий сотрудников|
 |#adminPromotion|#adminPromotion · Продвижение|Заглушка|
-|#adminAI|#adminAI · UDS AI|Заглушка. ИИ в редакторах не является интеграцией UDS|
+|#adminAI|#adminAI · Макошь AI|Пустой раздел для будущих инструментов Макошь AI|
 |#adminExtensions|#adminExtensions · Расширения|Заглушка|
 |#adminSettings|#adminSettings · Настройки|Объявление, приём заказов, состояние интеграций|
 

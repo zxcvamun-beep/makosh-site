@@ -109,7 +109,7 @@ const pages = [
   ["adminNews", "Новости", "Newspaper", "editor"],
   ["adminCertificates", "Сертификаты", "Ticket", "*"],
   ["adminSecurity", "Безопасность", "ShieldCheck"],
-  ["adminAI", "UDS AI", "Sparkles", "*"],
+  ["adminAI", "Макошь AI", "Sparkles", "*"],
   ["adminExtensions", "Расширения", "Blocks", "*"],
   ["adminSettings", "Настройки", "Settings"],
 ];
@@ -606,10 +606,6 @@ async function load(silent = false) {
         next = { orders: normalizeOrderData(orders), users };
       }
     } else if (page === "adminUser") next = await get("users/" + encodeURIComponent(profileId));
-    else if (page === "adminAI") {
-      const [settings, menu, mail] = await Promise.all([get("settings"), get("menu"), get("mail")]);
-      next = { settings, menu, ...mail };
-    }
     else if (endpoints[page]) {
       const route = ["adminOrders", "adminStatistics", "adminOperations"].includes(page)
         ? endpoints[page] + "?period=" + encodeURIComponent(period)
@@ -662,7 +658,7 @@ function paint() {
     adminProducts: products,
     adminNews: news,
     adminClients: clients,
-    adminAI: udsAI,
+    adminAI: makoshAI,
     support: messages,
     adminOperations: operations,
     adminSettings: settings,
@@ -1588,103 +1584,7 @@ function birthdayRows() {
     );
   }).join("");
 }
-function udsAI() {
-  const settings = state.settings || {};
-  const c = settings.content || {};
-  const menu = state.menu?.items || [];
-  return stack(
-    card(
-      row("<div><h2>Тексты и описания</h2><p class=\"hint\">Изменяйте тексты сайта вручную. Дата рождения клиентов хранится отдельно и не редактируется.</p></div>", "spread title") +
-        `<form class="uds-ai-content-form">${grid(
-          input("heroEyebrow", "Подзаголовок первого экрана", c.heroEyebrow),
-          input("heroTitle", "Заголовок первого экрана", c.heroTitle),
-          area("heroDescription", "Описание первого экрана", c.heroDescription, 1200),
-          input("loyaltyTitle", "Заголовок бонусной программы", c.loyaltyTitle),
-          area("loyaltyDescription", "Описание бонусной программы", c.loyaltyDescription, 1600),
-          area("bookingHint", "Подсказка для бронирования", c.bookingHint, 300)
-        )}<button type="button" class="primary" data-action="saveAiContent">Сохранить тексты</button></form>`
-    ),
-    card(
-      row("<div><h2>Описания блюд</h2><p class=\"hint\">Описание каждого блюда можно менять прямо из UDS AI.</p></div>", "spread title") +
-        (menu.map((item) => line(info(item.name, item.cat + " · " + (item.desc || "Описание не задано")) + edit("aiDescription", item.id))).join("") || empty("Меню пока пустое", "UtensilsCrossed"))
-    ),
-    card(
-      row("<div><h2>Предстоящие дни рождения</h2><p class=\"hint\">Список обновляется автоматически. Для отправки письма нужен e-mail клиента и настроенная почта Resend.</p></div>", "spread title") +
-        birthdayRows()
-    ),
-    campaigns()
-  );
-}
-actions.saveAiContent = async (_, button) => {
-  const form = content.querySelector(".uds-ai-content-form");
-  if (!form) return;
-  const c = state.settings?.content || {};
-  const value = (name) => form.elements[name]?.value || "";
-  await api("admin/settings", {
-    notice: state.settings?.notice || "",
-    acceptOrders: state.settings?.acceptOrders !== false,
-    content: {
-      ...c,
-      heroEyebrow: value("heroEyebrow"),
-      heroTitle: value("heroTitle"),
-      heroDescription: value("heroDescription"),
-      loyaltyTitle: value("loyaltyTitle"),
-      loyaltyDescription: value("loyaltyDescription"),
-      bookingHint: value("bookingHint"),
-    },
-  }, state.settings?.revision);
-  toast("Тексты сохранены");
-  await load();
-};
-actions.aiDescription = (id) => {
-  const item = (state.menu?.items || []).find((x) => String(x.id) === String(id));
-  if (!item) return;
-  popup(
-    "Описание блюда",
-    `<p><b>${esc(item.name)}</b></p>` + area("desc", "Описание", item.desc || "", 400),
-    async (d) => {
-      await api("admin/menu", { ...item, desc: d.desc }, state.menu.revision);
-      modal.close();
-      toast("Описание блюда сохранено");
-      await load();
-    },
-    "Сохранить"
-  );
-};
-actions.birthdayPoints = (id) => {
-  const item = (state.birthdays || []).find((x) => String(x.userId) === String(id));
-  if (!item) return;
-  popup(
-    "Начислить баллы",
-    info(item.name, "Сейчас на профиле: " + item.points + " баллов") + input("pointsDelta", "Сколько начислить", "100", "number", 'min="1" max="1000000000" required'),
-    async (d) => {
-      const pointsDelta = Number(d.pointsDelta);
-      if (!Number.isInteger(pointsDelta) || pointsDelta < 1) throw Error("Введите целое положительное число.");
-      await api("admin/users/" + encodeURIComponent(id), { pointsDelta });
-      modal.close();
-      toast("Баллы начислены");
-      await load();
-    },
-    "Начислить"
-  );
-};
-actions.birthdayMail = (id) => {
-  const item = (state.birthdays || []).find((x) => String(x.userId) === String(id));
-  if (!item?.email) return toast("У пользователя нет e-mail");
-  popup(
-    "Поздравление с днём рождения",
-    info(item.name, item.email) +
-      input("subject", "Тема письма", "С днём рождения от кафе «Макошь»", "text", 'required maxlength="150"') +
-      area("body", "Текст письма", `Поздравляем, ${item.name}! Желаем отличного дня и ждём вас в кафе «Макошь».`, 8000),
-    async (d) => {
-      await api("admin/birthday-mail", { userId: id, subject: d.subject, body: d.body }, state.revision);
-      modal.close();
-      toast("Поздравление поставлено в очередь");
-      await load();
-    },
-    "Поставить в очередь"
-  );
-};
+function makoshAI() { return ""; }
 function safeHex(value, fallback) { return /^#[0-9a-f]{6}$/i.test(String(value || "")) ? String(value) : fallback; }
 function settingsPreviewMarkup(c = {}) {
   const heroImage = c.heroImage || "assets/hero.jpg";
