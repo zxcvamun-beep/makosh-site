@@ -681,6 +681,51 @@ body.auth-open{overflow:hidden}
     max-height: calc(100svh - 160px);
   }
 }
+/* Корзина */
+#cart .delivery-layout > * { min-width: 0; }
+#deliveryForm { width: 100%; }
+#deliveryForm [hidden] { display: none; }
+#deliveryForm h2 { font-size: clamp(22px, 2.2vw, 29px); line-height: 1.18; margin: 0 0 22px; }
+#deliveryForm .field { grid-template-columns: minmax(0, 1fr); margin: 0 0 16px; }
+#deliveryForm .field label, #deliveryForm legend {
+  color: #26372c; font-weight: 800; font-size: 14px; letter-spacing: 0; text-transform: none;
+}
+#deliveryForm .field input, #deliveryForm textarea { min-width: 0; font-size: 16px; }
+#deliveryForm textarea { min-height: 78px; }
+.checkout-group { min-width: 0; padding: 0; margin: 0 0 18px; border: 0; }
+.checkout-group legend { padding: 0 0 8px; }
+.checkout-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.checkout-options label { position: relative; display: flex; min-width: 0; cursor: pointer; }
+.checkout-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.checkout-options span {
+  flex: 1; min-height: 48px; display: flex; align-items: center; justify-content: center;
+  gap: 8px; border: 1px solid #dbdbd1; border-radius: 10px; padding: 8px 4px;
+  color: #53594f; font-size: 13px; font-weight: 800; line-height: 1.25;
+}
+.checkout-options span::before {
+  content: ""; flex: 0 0 14px; height: 14px; border-radius: 50%; box-sizing: border-box;
+  background: white; border: 1px solid #a2aa9e;
+}
+.checkout-options input:checked + span { background: #ecf4ec; border-color: #23513a; color: #173c2a; }
+.checkout-options input:checked + span::before { background: #23513a; border-color: #23513a; box-shadow: inset 0 0 0 3px white; }
+.checkout-options input:focus-visible + span { outline: 3px solid #e85b35; outline-offset: 2px; }
+#pickupInfo { margin: -3px 0 18px; padding: 12px 14px; font-size: 13px; background: #faf9f5; border-radius: 9px; overflow-wrap: anywhere; }
+#pickupInfo span { display: block; }
+#pickupHours { color: #62685f; }
+#deliveryForm .btn { width: 100%; font-size: 14px; }
+#deliveryForm .hint { margin-bottom: 0; text-align: center; font-size: 12px; }
+#profileContent .order-row > span { min-width: 0; overflow-wrap: anywhere; }
+#profileContent .order-row > b { white-space: nowrap; }
+@media (max-width: 800px) {
+  #cart .delivery-layout { grid-template-columns: minmax(0, 1fr); }
+  #cart .cart-line, #cart .cart-total { overflow-wrap: anywhere; font-size: 15px; }
+  #cart .cart-line b, #cart .cart-total b { flex-shrink: 0; white-space: nowrap; }
+  #cart .cart-panel { padding: 18px; }
+}
+@media (max-width: 365px), (min-width: 801px) and (max-width: 915px) {
+  #deliveryForm { padding: 15px; }
+  .checkout-options span { gap: 5px; font-size: 12px; }
+}
 </style>
 </head>
 <body>
@@ -711,8 +756,48 @@ body.auth-open{overflow:hidden}
 
 <section class="page" id="reviews"><div class="wrap page-intro"><div class="eyebrow">Нам важно ваше мнение</div><h1 class="page-title">Отзывы гостей</h1><p>Спасибо, что делитесь впечатлениями и возвращаетесь к нам снова.</p></div><div class="wrap section" style="padding-top:10px"><div class="review-grid"><article class="review"><div class="stars">★★★★★</div><blockquote>Гости особенно отмечают вкусную шаурму и щедрую начинку.</blockquote><small>По мотивам отзывов на Яндекс Картах</small></article><article class="review"><div class="stars">★★★★★</div><blockquote>В отзывах хвалят пиццу, картофель и доброжелательное обслуживание.</blockquote><small>По мотивам отзывов посетителей</small></article><article class="review"><div class="stars">★★★★★</div><blockquote>Посетители также отмечают удобство доставки и горячие заказы.</blockquote><small>По мотивам отзывов о доставке</small></article></div><p class="notice">Это краткие обобщения опубликованных отзывов, а не дословные цитаты. Оставить собственный отзыв можно на площадке, где вы нашли кафе.</p><a class="btn outline" href="https://imakosh.uds.app/" target="_blank" rel="noopener">Открыть страницу «Макошь» →</a></div></section>
 <section class="page" id="booking"><div class="wrap page-intro"><div class="eyebrow">Планируете визит?</div><h1 class="page-title">Бронирование</h1><p>Оставьте пожелания — мы свяжемся с вами для подтверждения. Заявка на сайте пока демонстрационная.</p></div><div class="wrap section" style="padding-top:10px"><form class="form-card" id="bookingForm"><div class="fields"><div class="field"><label>Ваше имя</label><input name="name" required placeholder="Имя"></div><div class="field"><label>Телефон</label><input name="phone" type="tel" required placeholder="+7 900 000-00-00"></div><div class="field"><label>Дата</label><input name="date" type="date" required></div><div class="field"><label>Время</label><input name="time" type="time" required></div><div class="field"><label>Гостей</label><select name="guests"><option>2</option><option>1</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option></select></div><div class="field"><label>Повод</label><select name="occasion"><option>Обычный визит</option><option>День рождения</option><option>Встреча с друзьями</option><option>Другое</option></select></div><div class="field full"><label>Комментарий</label><textarea name="comment" placeholder="Пожелания к визиту"></textarea></div></div><p class="hint">Для подтверждения позвоните по номеру +7 999 694-83-88. Отправка формы на сервер не подключена.</p><button class="btn" type="submit">Подготовить заявку</button><p class="hint" id="bookingStatus"></p></form></div></section>
-<section class="page" id="delivery"><div class="wrap page-intro"><div class="eyebrow">Любимые блюда — к вам</div><h1 class="page-title">Заказ на сайте</h1><p>Соберите корзину и отправьте заказ в кафе через WhatsApp или откройте приложение UDS. Заказ подтверждается сотрудником кафе.</p></div><div class="wrap section" style="padding-top:10px"><div class="eyebrow">Выберите блюда</div><div class="filters" id="filters" style="margin-top:14px"></div><div class="food-grid" id="menuGrid" style="margin-bottom:34px"></div><div class="order-choices" style="margin-top:24px"><a class="btn" href="#cart">Перейти в корзину →</a><a class="btn outline" href="https://imakosh.uds.app/c" target="_blank" rel="noopener">Заказать в приложении UDS ↗</a></div></div></section>
-<section class="page" id="cart"><div class="wrap page-intro"><div class="eyebrow">Ваш заказ</div><h1 class="page-title">Корзина</h1><p>Проверьте выбранные блюда, укажите данные доставки и отправьте заказ в кафе. Также можно перейти к заказу в приложении UDS.</p></div><div class="wrap section" style="padding-top:10px"><div class="delivery-layout"><div class="cart-panel"><h2 style="font:30px Georgia,serif;margin:0">Ваша корзина</h2><div id="cartLines"></div><div class="cart-total"><span>Сумма заказа</span><b id="cartTotal">0 ₽</b></div><div class="loyalty-box"><b>Оплата баллами «Макошь»</b><p class="hint">За каждые 1 ₽ еды начисляется 1 балл. 1 балл = 1 ₽. Можно списать до 30% стоимости еды. Напитки не участвуют в бонусной программе.</p><div class="hint" id="loyaltyInfo">Войдите в профиль, чтобы использовать баллы.</div><label class="field" style="margin:12px 0"><span>Списать баллы</span><input id="redeemPoints" type="number" min="0" step="1" value="0" inputmode="numeric" disabled></label><div class="cart-total"><span>Скидка баллами</span><b id="pointsDiscount">0 ₽</b></div><div class="cart-total"><span>К оплате</span><b id="payableTotal">0 ₽</b></div></div><div class="order-choices"><a class="btn outline" href="https://imakosh.uds.app/c" target="_blank" rel="noopener">Заказать в приложении UDS ↗</a></div></div><form class="form-card" id="deliveryForm"><h2 style="font:30px Georgia,serif;margin:0 0 20px">Данные доставки</h2><div class="field"><label>Имя</label><input name="name" required placeholder="Как к вам обращаться"></div><div class="field"><label>Телефон</label><input name="phone" type="tel" value="+7" required placeholder="+7 900 000-00-00" autocomplete="tel" inputmode="tel"></div><div class="field"><label>Адрес</label><input name="address" required placeholder="Улица, дом, квартира"></div><div class="field"><label>Комментарий курьеру</label><textarea name="comment" placeholder="Подъезд, этаж, домофон"></textarea></div><button class="btn" type="submit">Оформить заказ на сайте →</button><p class="hint">Заказ отправляется в кафе прямо с сайта. Статус смотрите в профиле. По вопросам: +7 (999) 694-83-88.</p></form></div></div></section>
+<section class="page" id="delivery"><div class="wrap page-intro"><div class="eyebrow">Любимые блюда — к вам</div><h1 class="page-title">Заказ на сайте</h1><p>Выберите блюда, а в корзине укажите доставку или самовывоз. Оплатить заказ можно наличными или картой при получении.</p></div><div class="wrap section" style="padding-top:10px"><div class="eyebrow">Выберите блюда</div><div class="filters" id="filters" style="margin-top:14px"></div><div class="food-grid" id="menuGrid" style="margin-bottom:34px"></div><div class="order-choices" style="margin-top:24px"><a class="btn" href="#cart">Перейти в корзину →</a><a class="btn outline" href="https://imakosh.uds.app/c" target="_blank" rel="noopener">Заказать в приложении UDS ↗</a></div></div></section>
+<section class="page" id="cart"><div class="wrap page-intro"><div class="eyebrow">Ваш заказ</div><h1 class="page-title">Корзина</h1><p>Проверьте состав заказа и выберите, как его получить и оплатить.</p></div><div class="wrap section" style="padding-top:10px"><div class="delivery-layout"><div class="cart-panel"><h2 style="font:30px Georgia,serif;margin:0">Ваша корзина</h2><div id="cartLines"></div><div class="cart-total"><span>Сумма заказа</span><b id="cartTotal">0 ₽</b></div><div class="loyalty-box"><b>Оплата баллами «Макошь»</b><p class="hint">За каждые 1 ₽ еды начисляется 1 балл. 1 балл = 1 ₽. Можно списать до 30% стоимости еды. Напитки не участвуют в бонусной программе.</p><div class="hint" id="loyaltyInfo">Войдите в профиль, чтобы использовать баллы.</div><label class="field" style="margin:12px 0"><span>Списать баллы</span><input id="redeemPoints" type="number" min="0" step="1" value="0" inputmode="numeric" disabled></label><div class="cart-total"><span>Скидка баллами</span><b id="pointsDiscount">0 ₽</b></div><div class="cart-total"><span>К оплате</span><b id="payableTotal">0 ₽</b></div></div><div class="order-choices"><a class="btn outline" href="https://imakosh.uds.app/c" target="_blank" rel="noopener">Заказать в приложении UDS ↗</a></div></div><form class="form-card" id="deliveryForm">
+  <h2>Оформление заказа</h2>
+  <fieldset class="checkout-group">
+    <legend>Как получите заказ?</legend>
+    <div class="checkout-options">
+      <label><input type="radio" name="deliveryType" value="delivery" checked required><span>Доставка</span></label>
+      <label><input type="radio" name="deliveryType" value="pickup"><span>Самовывоз</span></label>
+    </div>
+  </fieldset>
+  <div class="field" id="deliveryAddress">
+    <label for="orderAddress">Адрес доставки</label>
+    <input id="orderAddress" name="address" required maxlength="300" autocomplete="street-address" placeholder="Улица, дом, квартира">
+  </div>
+  <div id="pickupInfo" hidden aria-live="polite">
+    <strong>Заберите заказ в кафе «Макошь»</strong>
+    <span id="pickupAddress">г. Зерноград, ул. Карла Маркса, 21</span>
+    <span id="pickupHours"></span>
+  </div>
+  <fieldset class="checkout-group">
+    <legend>Оплата при получении</legend>
+    <div class="checkout-options">
+      <label><input type="radio" name="paymentMethod" value="card" checked required><span>Картой</span></label>
+      <label><input type="radio" name="paymentMethod" value="cash"><span>Наличными</span></label>
+    </div>
+  </fieldset>
+  <div class="field">
+    <label for="orderName">Имя</label>
+    <input id="orderName" name="name" required autocomplete="name" placeholder="Как к вам обращаться">
+  </div>
+  <div class="field">
+    <label for="orderPhone">Телефон</label>
+    <input id="orderPhone" name="phone" type="tel" value="+7" required placeholder="+7 900 000-00-00" autocomplete="tel" inputmode="tel">
+  </div>
+  <div class="field">
+    <label for="orderComment">Комментарий к заказу</label>
+    <textarea id="orderComment" name="comment" maxlength="500" placeholder="Подъезд, этаж или пожелания"></textarea>
+  </div>
+  <button class="btn" type="submit">Оформить заказ →</button>
+  <p class="hint">Статус заказа можно посмотреть в профиле.</p>
+</form>
+</div></div></section>
 
 
 
@@ -814,11 +899,11 @@ function renderCart(){ensureCartOwner();let n=cart.reduce((a,x)=>a+x.qty,0);$("c
 function removeLine(index){cart.splice(index,1);saveCart()}
 $("redeemPoints").addEventListener("input",()=>{let t=cartTotals();if(Number($("redeemPoints").value)>t.max)$("redeemPoints").value=t.max;renderCart()});
 function routeHeaderAuthState(){const u=user();const b=$("profileShortcut");if(b)b.textContent=u?"Мой профиль":"Зарегистрироваться";const m=$("registerMobileLink");if(m){m.hidden=false;m.textContent=u?"Мой профиль":"Зарегистрироваться";m.setAttribute("aria-label",u?"Открыть мой профиль":"Зарегистрироваться")}}
-function route(){let raw=location.hash.slice(1)||"home";let id=raw.split("/")[0];const adminUserMatch=raw.match(/^adminUser\/(.+)$/);if(adminUserMatch)id="adminUser";const adminRoutes=["adminDashboard","adminStatistics","adminOperations","adminClients","adminCampaigns","adminFeedback","adminProducts","adminNews","adminCertificates","adminEmployees","adminTraffic","adminSecurity","adminPromotion","adminAI","adminExtensions","adminSettings"];if(!["home","reviews","booking","delivery","cart","profile","news","support","adminUser","adminOrders",...adminRoutes].includes(id))id="home";const u=user();const isAdmin=!!(u&&u.role==="admin");const profileShortcut=$("profileShortcut");if(profileShortcut)profileShortcut.textContent=u?"Мой профиль":"Зарегистрироваться";const mobileRegister=$("registerMobileLink");if(mobileRegister){mobileRegister.hidden=false;mobileRegister.textContent=u?"Мой профиль":"Зарегистрироваться";}["supportNavLink","supportMobileLink"].forEach(k=>{const a=$(k);if(a){a.hidden=!isAdmin;a.textContent="Сообщения"}});const supportFloat=$("supportFloat");if(supportFloat)supportFloat.hidden=isAdmin;if(id==="support"&&!u){openAuth(false);location.hash="profile";return}if((id==="adminUser"||id==="adminOrders"||adminRoutes.includes(id))&&(!u||u.role!=="admin")){location.hash="profile";return}document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===id));$("nav").classList.remove("open");$("hamb").setAttribute("aria-expanded","false");if(id==="profile")renderProfile();if(id==="support"){ $("supportPageTitle").textContent=u&&u.role==="admin"?"Сообщения":"Тех. поддержка";$("supportPageIntro").textContent=u&&u.role==="admin"?"Обращения покупателей и ответы в личных диалогах.":"Напишите нам — администратор ответит в этом разделе.";loadMessageCenter()}if(id==="delivery"){renderMenu()}if(id==="news"){renderNews()}if(id==="cart"){renderCart()}if(id==="adminUser"&&adminUserMatch){renderAdminUserPage(decodeURIComponent(adminUserMatch[1]))}if(id==="adminOrders"||id==="adminDashboard"){startOrdersPolling()}else{stopOrdersPolling()}if(id==="adminClients")loadAdminUsers();if(id==="adminProducts")loadAdminMenu();if(id==="adminNews")loadAdminNews();window.scrollTo(0,0);checkNewNews()}
+function route(){let raw=location.hash.slice(1)||"home";let id=raw.split("/")[0];const adminUserMatch=raw.match(/^adminUser\/(.+)$/);if(adminUserMatch)id="adminUser";const adminRoutes=["adminDashboard","adminStatistics","adminOperations","adminClients","adminCampaigns","adminFeedback","adminProducts","adminNews","adminCertificates","adminEmployees","adminTraffic","adminSecurity","adminPromotion","adminAI","adminExtensions","adminSettings"];if(!["home","reviews","booking","delivery","cart","profile","news","support","adminUser","adminOrders",...adminRoutes].includes(id))id="home";const u=user();const isAdmin=!!(u&&u.role==="admin");const profileShortcut=$("profileShortcut");if(profileShortcut)profileShortcut.textContent=u?"Мой профиль":"Зарегистрироваться";const mobileRegister=$("registerMobileLink");if(mobileRegister){mobileRegister.hidden=false;mobileRegister.textContent=u?"Мой профиль":"Зарегистрироваться";}["supportNavLink","supportMobileLink"].forEach(k=>{const a=$(k);if(a){a.hidden=!isAdmin;a.textContent="Сообщения"}});const supportFloat=$("supportFloat");if(supportFloat)supportFloat.hidden=isAdmin;if(id==="support"&&!u){openAuth(false);location.hash="profile";return}if((id==="adminUser"||id==="adminOrders"||adminRoutes.includes(id))&&(!u||u.role!=="admin")){location.hash="profile";return}document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===id));$("nav").classList.remove("open");$("hamb").setAttribute("aria-expanded","false");if(id==="profile")renderProfile();if(id==="support"){ $("supportPageTitle").textContent=u&&u.role==="admin"?"Сообщения":"Тех. поддержка";$("supportPageIntro").textContent=u&&u.role==="admin"?"Обращения покупателей и ответы в личных диалогах.":"Напишите нам — администратор ответит в этом разделе.";loadMessageCenter()}if(id==="delivery"){renderMenu()}if(id==="news"){renderNews()}if(id==="cart"){syncCheckout();renderCart()}if(id==="adminUser"&&adminUserMatch){renderAdminUserPage(decodeURIComponent(adminUserMatch[1]))}if(id==="adminOrders"||id==="adminDashboard"){startOrdersPolling()}else{stopOrdersPolling()}if(id==="adminClients")loadAdminUsers();if(id==="adminProducts")loadAdminMenu();if(id==="adminNews")loadAdminNews();window.scrollTo(0,0);checkNewNews()}
 function openAuth(isRegister=true){register=isRegister;document.body.classList.add("auth-open");$("authModal").classList.add("open");$("regTab").classList.toggle("active",register);$("loginTab").classList.toggle("active",!register);$("nameWrap").style.display=register?"grid":"none";$("authName").required=register;$("authTitle").textContent=register?"Создать аккаунт":"С возвращением";$("authHint").textContent=register?"Создайте аккаунт по e-mail и паролю, чтобы сохранять историю заказов.":"Войдите по номеру телефона и паролю.";$("authSubmit").textContent=register?"Зарегистрироваться":"Войти";$("authPassword").value=""}
 function renderProfile(){let u=user(),orders=[];if(!u){$("profileContent").innerHTML=`<div class="profile-panel"><h2 style="font:30px Georgia,serif">Войдите в личный кабинет</h2><p class="hint">После покупки еды баллы начисляются автоматически. Зарегистрируйтесь или войдите, чтобы видеть баланс и использовать его в корзине.</p><button class="btn" onclick="openAuth(true)">Создать аккаунт</button> <button class="btn dark" onclick="openAuth(false)">Войти</button> <a class="btn outline" href="https://imakosh.uds.app/" target="_blank" rel="noopener">Бонусы UDS</a></div>`;return}
 const adminBadge=u.role==="admin"?'<span class="badge-admin">ADMIN</span>':"";
-let html=`<div class="profile-panel"><div class="eyebrow">Ваш аккаунт</div><h2 style="font:34px Georgia,serif">${escapeHtml(u.name)}${adminBadge}</h2><p class="hint">${escapeHtml(u.email)}${u.phone?" · "+escapeHtml(u.phone):""}</p><div class="balance">${u.points||0} <span style="font:14px Arial">баллов</span></div><p class="hint">За каждые 1 ₽ еды начисляется 1 балл. 1 балл = 1 ₽. Списание — до 30% стоимости еды, напитки исключены.</p><a class="btn" href="https://imakosh.uds.app/" target="_blank" rel="noopener">Открыть UDS →</a> <button class="btn dark" onclick="logout()">Выйти</button></div><div class="profile-panel"><h2 style="font:29px Georgia,serif">Недавние заказы</h2>${orders.length?orders.slice().reverse().map(o=>`<div class="order-row"><span><b>${escapeHtml(o.date)}</b><br><span style="color:#a8957e">${escapeHtml(o.items)}<br>${o.redeemedPoints?"Списано: "+o.redeemedPoints+" баллов · ":""}К оплате: ${rub(o.payable??o.total)}</span></span><b>${rub(o.payable??o.total)}</b></div>`).join(""):"<p class='empty'>Здесь появятся ваши заказы.</p>"}</div>`;
+let html=`<div class="profile-panel"><div class="eyebrow">Ваш аккаунт</div><h2 style="font:34px Georgia,serif">${escapeHtml(u.name)}${adminBadge}</h2><p class="hint">${escapeHtml(u.email)}${u.phone?" · "+escapeHtml(u.phone):""}</p><div class="balance">${u.points||0} <span style="font:14px Arial">баллов</span></div><p class="hint">За каждые 1 ₽ еды начисляется 1 балл. 1 балл = 1 ₽. Списание — до 30% стоимости еды, напитки исключены.</p><a class="btn" href="https://imakosh.uds.app/" target="_blank" rel="noopener">Открыть UDS →</a> <button class="btn dark" onclick="logout()">Выйти</button></div><div class="profile-panel"><h2 style="font:29px Georgia,serif">Недавние заказы</h2>${orders.length?orders.slice().reverse().map(o=>`<div class="order-row"><span><b>${escapeHtml(o.date)}</b><br><span style="color:#a8957e">${escapeHtml(o.items)}<br><strong style="color:#26372c">${escapeHtml(orderSummary(o))}</strong><br>${o.pickupAddress?escapeHtml(o.pickupAddress)+"<br>":""}${o.redeemedPoints?"Списано: "+o.redeemedPoints+" баллов · ":""}К оплате: ${rub(o.payable??o.total)}</span></span><b>${rub(o.payable??o.total)}</b></div>`).join(""):"<p class='empty'>Здесь появятся ваши заказы.</p>"}</div>`;
 if(u.panelUrl&&["admin","editor","operator"].includes(u.role))html+='<div class="profile-panel"><a class="btn" target="_blank" rel="noopener" id="staffPanel">Открыть отдельную панель управления ↗</a></div>';
 if(u.role==="admin"){html+=`<div class="profile-panel admin-panel"><div class="eyebrow">Панель администратора</div><h2 style="font:29px Georgia,serif">Управление сайтом</h2><nav class="uds-admin-nav" aria-label="Разделы администратора">
 <a href="#adminDashboard">Дашборд</a><a href="#adminStatistics">Статистика</a><a href="#adminOperations">Операции</a><a href="#adminClients">Клиенты</a><a href="#adminCampaigns">Рассылки <span class="uds-new">New</span></a><a href="#adminOrders">Заказы</a><a href="#support">Сообщения</a><a href="#adminProducts">Товары и услуги</a><a href="#adminNews">Новости</a><a href="#adminCertificates">Сертификаты</a><a href="#adminSecurity">Безопасность</a><a href="#adminAI">UDS AI</a><a href="#adminExtensions">Расширения</a><a href="#adminSettings">Настройки</a>
@@ -830,7 +915,7 @@ function switchAdminTab(btn){document.querySelectorAll(".admin-tabs button").for
 
 function publicLoyaltyCondition(condition){const type={purchase_sum:"Сумма покупок",orders_count:"Количество заказов",points:"Баллы"}[condition.type]||condition.type;const op={gte:"от",gt:"больше",lte:"до",lt:"меньше"}[condition.operator]||condition.operator;const unit=condition.type==="points"?"баллов":condition.type==="orders_count"?"заказов":"₽";return `${type} ${op} ${Number(condition.value||0).toLocaleString("ru-RU")} ${unit}`}
 function renderPublicLoyalty(loyalty){const list=Array.isArray(loyalty?.certificates)?loyalty.certificates:[];if(!list.length)return "<p class='empty'>Сертификаты пока не настроены.</p>";const turnover=Number(loyalty.metrics?.turnover)||0;return `<div class="public-loyalty-heading"><h2>Сертификаты и статусы</h2><span>Оборот: ${rub(turnover)}</span></div><div class="public-certificate-list">${list.map(item=>{const progress=Math.round(Math.max(0,Math.min(1,Number(item.progress)||0))*100);const active=item.id===loyalty.currentId;const status=active?"Текущий статус":item.achieved?"Получен":"Следующий уровень";return `<article class="public-certificate ${active?"active":item.achieved?"earned":"locked"}"><div class="public-certificate-mark">${item.achieved?"✓":"◆"}</div><div class="public-certificate-body"><div class="public-certificate-title"><b>${escapeHtml(item.name)}</b><span>${status}</span></div><div class="public-certificate-benefits">Скидка ${escapeHtml(item.discountPercent)}% · Списание ${escapeHtml(item.redemptionPercent)}%</div><div class="public-certificate-condition">${(item.conditions||[]).map(publicLoyaltyCondition).map(escapeHtml).join(" или ")}</div><div class="public-certificate-progress"><i style="width:${progress}%"></i></div></div><b class="public-certificate-percent">${progress}%</b></article>`}).join("")}</div>`}
-async function refreshProfileOrders(){const u=user();if(!u||!authToken())return;try{const data=await api("/api/orders/me");if(user()?.id!==u.id)return;if(data.user)updateStoredUser(data.user);const loyaltyBox=$("publicLoyalty");if(loyaltyBox){loyaltyBox.hidden=false;loyaltyBox.innerHTML=renderPublicLoyalty(data.loyalty)}const orders=data.orders||[];if(!orders.length)return;const local=orders.map(o=>({id:o.id,date:formatDate(o.date||o.createdAt),items:o.items,total:o.total,redeemedPoints:o.redeemedPoints,payable:o.payable,address:o.address,status:statusLabel(o.status),statusRaw:o.status}));localStorage.setItem("makoshOrders",JSON.stringify(local));const panel=[...document.querySelectorAll("#profileContent .profile-panel")].find(p=>p.textContent.includes("Недавние заказы"));if(!panel)return;panel.innerHTML=`<h2 style="font:29px Georgia,serif">Недавние заказы</h2>${local.length?local.map(o=>{const canCancel=["новый","в работе"].includes(String(o.status||""))||["new","pending","in_progress","confirmed"].includes(String(o.statusRaw||""));const cancelBtn=canCancel&&o.id?`<br><button class="btn sm dark" type="button" onclick='cancelMyOrder(${JSON.stringify(String(o.id))})'>Отменить заказ</button>`:"";return `<div class="order-row"><span><b>${escapeHtml(o.date)}</b><br><span style="color:#a8957e">${escapeHtml(o.items)}<br>${o.redeemedPoints?"Списано: "+o.redeemedPoints+" баллов · ":""}К оплате: ${rub(o.payable??o.total)} · ${escapeHtml(o.status||"")}</span>${cancelBtn}</span><b>${rub(o.payable??o.total)}</b></div>`}).join(""):"<p class='empty'>Здесь появятся заказы.</p>"}`}catch(e){console.warn(e)}}
+async function refreshProfileOrders(){const u=user();if(!u||!authToken())return;try{const data=await api("/api/orders/me");if(user()?.id!==u.id)return;if(data.user)updateStoredUser(data.user);const loyaltyBox=$("publicLoyalty");if(loyaltyBox){loyaltyBox.hidden=false;loyaltyBox.innerHTML=renderPublicLoyalty(data.loyalty)}const orders=data.orders||[];if(!orders.length)return;const local=orders.map(o=>({id:o.id,date:formatDate(o.date||o.createdAt),items:o.items,total:o.total,redeemedPoints:o.redeemedPoints,payable:o.payable,address:o.address,deliveryType:o.deliveryType,pickupAddress:o.pickupAddress,paymentMethod:o.paymentMethod,paymentType:o.paymentType,status:statusLabel(o.status),statusRaw:o.status}));try{localStorage.setItem("makoshOrders",JSON.stringify(local))}catch(_){}const panel=[...document.querySelectorAll("#profileContent .profile-panel")].find(p=>p.textContent.includes("Недавние заказы"));if(!panel)return;panel.innerHTML=`<h2 style="font:29px Georgia,serif">Недавние заказы</h2>${local.length?local.map(o=>{const canCancel=["новый","в работе"].includes(String(o.status||""))||["new","pending","in_progress","confirmed"].includes(String(o.statusRaw||""));const cancelBtn=canCancel&&o.id?`<br><button class="btn sm dark" type="button" onclick='cancelMyOrder(${JSON.stringify(String(o.id))})'>Отменить заказ</button>`:"";return `<div class="order-row"><span><b>${escapeHtml(o.date)}</b><br><span style="color:#a8957e">${escapeHtml(o.items)}<br><strong style="color:#26372c">${escapeHtml(orderSummary(o))}</strong><br>${o.pickupAddress?escapeHtml(o.pickupAddress)+"<br>":""}${o.redeemedPoints?"Списано: "+o.redeemedPoints+" баллов · ":""}К оплате: ${rub(o.payable??o.total)} · ${escapeHtml(o.status||"")}</span>${cancelBtn}</span><b>${rub(o.payable??o.total)}</b></div>`}).join(""):"<p class='empty'>Здесь появятся заказы.</p>"}`}catch(e){console.warn(e)}}
 async function cancelMyOrder(orderId){if(!orderId)return;if(!confirm("Отменить этот заказ?"))return;try{const result=await api("/api/orders/cancel",{method:"POST",body:JSON.stringify({orderId})});if(result.user)updateStoredUser(result.user);notify("Заказ отменён");await refreshProfileOrders();if(typeof loadAdminOrdersPage==="function"&&location.hash==="#adminOrders")loadAdminOrdersPage()}catch(err){notify(err.message||"Не удалось отменить")}}
 
 async function loadAdminMenu(){const box=$(location.hash==="#adminProducts"?"adminMenuBoxPage":"adminMenuBox");if(!box)return;box.innerHTML="<p class='hint'>Загрузка меню…</p>";try{const data=await api("/api/admin/menu");const items=data.items||[];box.innerHTML=`<h3>Редактирование меню</h3><form class="admin-form" id="menuForm" onsubmit="return saveMenuItem(event)"><input type="hidden" id="menuEditId" value=""><input id="menuName" placeholder="Название блюда" required><input id="menuDesc" placeholder="Описание"><input id="menuPrice" type="number" min="0" step="1" placeholder="Цена ₽" required><input id="menuCat" placeholder="Категория (Шаурма, Бургеры…)"><input id="menuImg" placeholder="URL картинки (assets/...)"><input id="menuTag" placeholder="Тег (Из UDS, Комбо…)"><button class="btn dark" type="button" onclick="generateDishDescription()">✨ Сгенерировать описание с ИИ</button><div id="menuAiStatus" class="hint" aria-live="polite"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="submit">Сохранить</button><button class="btn dark" type="button" onclick="resetMenuForm()">Сбросить</button></div></form><div id="adminMenuList">${items.map(p=>`<div class="admin-row"><div><b>${escapeHtml(p.name)}</b> — ${rub(p.price)}<div class="meta">${escapeHtml(p.cat||"")} · ${escapeHtml(p.tag||"")}</div></div><div style="display:flex;gap:6px"><button class="btn sm dark" type="button" onclick='editMenuItem(${JSON.stringify(String(p.id))})'>Изменить</button><button class="btn sm danger" type="button" onclick='deleteMenuItem(${JSON.stringify(String(p.id))})'>Удалить</button></div></div>`).join("")||"<p class='empty'>Меню пусто</p>"}</div>`}catch(e){box.innerHTML="<p class='hint'>"+escapeHtml(e.message)+"</p>"}}
@@ -896,7 +981,7 @@ async function saveNews(e){e.preventDefault();const file=$("newsImageFile")&&$("
 async function deleteNewsItem(id){if(!confirm("Удалить новость?"))return;try{await api("/api/admin/news/"+encodeURIComponent(id),{method:"DELETE"});notify("Новость удалена");loadAdminNews();if(location.hash==="#news")renderNews()}catch(err){notify(err.message)}}
 async function loadAdminUsers(){const box=$(location.hash==="#adminClients"?"adminUsersBoxPage":"adminUsersBox");if(!box)return;box.innerHTML="<p class='hint'>Загрузка пользователей…</p>";try{const data=await api("/api/admin/users");const users=data.users||[];const site=data.site||{};const siteBlock=`<div class="admin-stats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px"><div class="admin-stat"><div class="meta">Оборот (доход)</div><b>${rub(site.turnover||0)}</b></div><div class="admin-stat"><div class="meta">Покупок</div><b>${site.purchases||0}</b></div><div class="admin-stat"><div class="meta">Возвратов</div><b>${site.returns||0}</b></div><div class="admin-stat"><div class="meta">Сумма возвратов</div><b>${rub(site.returnedSum||0)}</b></div><div class="admin-stat"><div class="meta">Всего заказов</div><b>${site.orderCount||0}</b></div></div>`;box.innerHTML=`<h3>Пользователи</h3><p class="hint" style="margin-bottom:12px">Нажмите на имя пользователя, чтобы открыть карточку: телефон, оборот, заказы и возвраты. Карточки администраторов недоступны.</p>${siteBlock}<div>${users.map(u=>{const isAdmin=u.role==="admin";const nameHtml=isAdmin?`<b>${escapeHtml(u.name)}</b><span class="badge-admin">ADMIN</span>`:`<a class="admin-user-link" href="#adminUser/${encodeURIComponent(u.id)}">${escapeHtml(u.name)}</a>${u.banned?'<span class="badge-banned">БАН</span>':""}`;return `<div class="admin-user-card"><div class="admin-row" style="border:0;padding:4px 0"><div>${nameHtml}<div class="meta">${isAdmin?"Служебный аккаунт":"Нажмите на имя → подробности"}</div></div>${isAdmin?"":`<button class="btn sm ${u.banned?"dark":"danger"}" type="button" onclick='toggleBan(${JSON.stringify(String(u.id))},${u.banned?"false":"true"})'>${u.banned?"Разбанить":"Забанить"}</button>`}</div></div>`}).join("")||"<p class='empty'>Нет пользователей</p>"}</div>`}catch(e){box.innerHTML="<p class='hint'>"+escapeHtml(e.message)+"</p>"}}
 
-async function renderAdminUserPage(userId){const box=$("adminUserContent");if(!box)return;const me=user();if(!me||me.role!=="admin"){box.innerHTML="<p class='empty'>Доступ только для администратора.</p>";return}box.innerHTML="<p class='empty'>Загрузка карточки…</p>";try{const data=await api("/api/admin/users");const u=(data.users||[]).find(x=>String(x.id)===String(userId));if(!u){box.innerHTML="<p class='empty'>Пользователь не найден.</p>";return}if(u.role==="admin"){box.innerHTML="<p class='empty'>Карточка администратора скрыта. Обороты и заказы по служебному аккаунту не отображаются.</p>";return}const st=u.stats||{};const ordersHtml=(u.lastOrders&&u.lastOrders.length)?u.lastOrders.map(o=>`<div class="admin-order-line"><span><b>${formatDate(o.createdAt)}</b> · ${statusLabel(o.status)}<br><span class="meta">${escapeHtml(o.items||"")}</span>${o.address?`<br><span class="meta">Адрес: ${escapeHtml(o.address)}</span>`:""}</span><span style="text-align:right"><b>${rub(o.payable||0)}</b><br>${o.status==="returned"?"":`<button class="btn sm dark" type="button" onclick='setOrderStatus(${JSON.stringify(String(o.id))},"returned").then(()=>renderAdminUserPage(${JSON.stringify(String(userId))}))'>Возврат</button>`}${o.status!=="completed"?` <button class="btn sm" type="button" onclick='setOrderStatus(${JSON.stringify(String(o.id))},"completed").then(()=>renderAdminUserPage(${JSON.stringify(String(userId))}))'>Выполнен</button>`:""}</span></div>`).join(""):"<p class='empty'>Заказов пока нет</p>";box.innerHTML=`<div class="profile-panel admin-user-detail"><div class="eyebrow">Карточка пользователя</div><h1 class="page-title" style="margin:8px 0 6px">${escapeHtml(u.name)}${u.banned?'<span class="badge-banned">БАН</span>':""}</h1><p class="hint">${escapeHtml(u.email)}</p><p class="hint">Телефон: <b>${u.phone?escapeHtml(u.phone):"не указан"}</b> · Баллы на сайте: <b>${u.points||0}</b> · Регистрация: ${u.createdAt?formatDate(u.createdAt):"—"}</p><div class="stat-grid"><div class="admin-stat"><div class="meta">Оборот</div><b>${rub(st.turnover||0)}</b></div><div class="admin-stat"><div class="meta">Покупок</div><b>${st.purchases||0}</b></div><div class="admin-stat"><div class="meta">Возвратов</div><b>${st.returns||0}</b></div><div class="admin-stat"><div class="meta">Сумма возвратов</div><b>${rub(st.returnedSum||0)}</b></div><div class="admin-stat"><div class="meta">Последний заказ</div><b style="font-size:14px">${st.lastOrderAt?formatDate(st.lastOrderAt):"нет"}</b></div></div><p style="margin-top:8px">${u.banned?`<button class="btn dark" type="button" onclick='toggleBan(${JSON.stringify(String(u.id))},false).then(()=>renderAdminUserPage(${JSON.stringify(String(userId))}))'>Разбанить</button>`:`<button class="btn danger" type="button" onclick='toggleBan(${JSON.stringify(String(u.id))},true).then(()=>renderAdminUserPage(${JSON.stringify(String(userId))}))'>Забанить</button>`}</p></div><div class="profile-panel"><h2 style="font:29px Georgia,serif">Последние заказы</h2>${ordersHtml}</div>`}catch(e){box.innerHTML="<p class='empty'>"+escapeHtml(e.message)+"</p>"}}
+async function renderAdminUserPage(userId){const box=$("adminUserContent");if(!box)return;const me=user();if(!me||me.role!=="admin"){box.innerHTML="<p class='empty'>Доступ только для администратора.</p>";return}box.innerHTML="<p class='empty'>Загрузка карточки…</p>";try{const data=await api("/api/admin/users");const u=(data.users||[]).find(x=>String(x.id)===String(userId));if(!u){box.innerHTML="<p class='empty'>Пользователь не найден.</p>";return}if(u.role==="admin"){box.innerHTML="<p class='empty'>Карточка администратора скрыта. Обороты и заказы по служебному аккаунту не отображаются.</p>";return}const st=u.stats||{};const ordersHtml=(u.lastOrders&&u.lastOrders.length)?u.lastOrders.map(o=>`<div class="admin-order-line"><span><b>${formatDate(o.createdAt)}</b> · ${statusLabel(o.status)}<br><span class="meta">${escapeHtml(o.items||"")}</span><br>${escapeHtml(orderSummary(o))}${o.pickupAddress?"<br>"+escapeHtml(o.pickupAddress):""}${o.address?`<br><span class="meta">Адрес: ${escapeHtml(o.address)}</span>`:""}</span><span style="text-align:right"><b>${rub(o.payable||0)}</b><br>${o.status==="returned"?"":`<button class="btn sm dark" type="button" onclick='setOrderStatus(${JSON.stringify(String(o.id))},"returned").then(()=>renderAdminUserPage(${JSON.stringify(String(userId))}))'>Возврат</button>`}${o.status!=="completed"?` <button class="btn sm" type="button" onclick='setOrderStatus(${JSON.stringify(String(o.id))},"completed").then(()=>renderAdminUserPage(${JSON.stringify(String(userId))}))'>Выполнен</button>`:""}</span></div>`).join(""):"<p class='empty'>Заказов пока нет</p>";box.innerHTML=`<div class="profile-panel admin-user-detail"><div class="eyebrow">Карточка пользователя</div><h1 class="page-title" style="margin:8px 0 6px">${escapeHtml(u.name)}${u.banned?'<span class="badge-banned">БАН</span>':""}</h1><p class="hint">${escapeHtml(u.email)}</p><p class="hint">Телефон: <b>${u.phone?escapeHtml(u.phone):"не указан"}</b> · Баллы на сайте: <b>${u.points||0}</b> · Регистрация: ${u.createdAt?formatDate(u.createdAt):"—"}</p><div class="stat-grid"><div class="admin-stat"><div class="meta">Оборот</div><b>${rub(st.turnover||0)}</b></div><div class="admin-stat"><div class="meta">Покупок</div><b>${st.purchases||0}</b></div><div class="admin-stat"><div class="meta">Возвратов</div><b>${st.returns||0}</b></div><div class="admin-stat"><div class="meta">Сумма возвратов</div><b>${rub(st.returnedSum||0)}</b></div><div class="admin-stat"><div class="meta">Последний заказ</div><b style="font-size:14px">${st.lastOrderAt?formatDate(st.lastOrderAt):"нет"}</b></div></div><p style="margin-top:8px">${u.banned?`<button class="btn dark" type="button" onclick='toggleBan(${JSON.stringify(String(u.id))},false).then(()=>renderAdminUserPage(${JSON.stringify(String(userId))}))'>Разбанить</button>`:`<button class="btn danger" type="button" onclick='toggleBan(${JSON.stringify(String(u.id))},true).then(()=>renderAdminUserPage(${JSON.stringify(String(userId))}))'>Забанить</button>`}</p></div><div class="profile-panel"><h2 style="font:29px Georgia,serif">Последние заказы</h2>${ordersHtml}</div>`}catch(e){box.innerHTML="<p class='empty'>"+escapeHtml(e.message)+"</p>"}}
 
 function newsToastDismissedId(){return localStorage.getItem("makoshNewsToastDismissed")||""}
 function dismissNewsToast(id){if(id)localStorage.setItem("makoshNewsToastDismissed",String(id));hideNewsToast()}
@@ -912,7 +997,7 @@ async function syncSite(){
   const banner=$('siteNotice')
   banner.textContent=[state.notice,state.acceptOrders?'':'Приём заказов приостановлен.'].filter(Boolean).join(' ')
   banner.hidden=!banner.textContent
-  $("deliveryForm").querySelector('[type=submit]').disabled=!state.acceptOrders
+  $("deliveryForm").querySelector('[type=submit]').disabled=!state.acceptOrders || checkoutForm.dataset.pending==="true"
   if(state.menuRev!==previousSite.menuRev)await loadMenu()
   if(state.newsRev!==previousSite.newsRev){
    if(location.hash==='#news')await renderNews()
@@ -950,6 +1035,17 @@ const orderGroups = {
 const boardTabs = { active: "Основное", history: "Отменена и возврат", completed: "Завершённые" };
 const boardLabels = { new: "Новый", in_progress: "В работе", delivering: "В доставке", completed: "Завершён", cancelled: "Отменён", returned: "Возврат" };
 const boardTotal = (counts, key) => orderGroups[key].reduce((n, [status]) => n + counts[status], 0);
+function orderSummary(order) {
+  const receive = order.deliveryType === "pickup" ? "Самовывоз" : "Доставка";
+  const payment = order.paymentMethod === "cash" ? "Наличными" :
+    order.paymentMethod === "card" ? "Картой" : order.paymentType;
+  return [receive, payment].filter(Boolean).join(" · ");
+}
+function orderStatuses(order) {
+  if (order.deliveryType !== "pickup") return boardLabels;
+  const { delivering, ...pickupStatuses } = boardLabels;
+  return pickupStatuses;
+}
 function orderBoard(data, view, limit, esc, panel, archive) {
   const { counts, orders } = data;
   const tabs = (archive ? ["active", "history", "completed"] : ["active", "history"]).map(key =>
@@ -963,17 +1059,18 @@ function orderBoard(data, view, limit, esc, panel, archive) {
     });
     const details = panel
       ? `<button type="button" data-action="order" data-id="${esc(o.id)}" aria-label="Открыть заказ № ${number}">Подробнее</button>`
-      : `<details><summary>Подробнее</summary><div>${esc(o.userEmail)}<br>${esc(o.address || "Адрес не указан")}<br>${esc(o.comment)}${o.redeemedPoints ? "<br>Списано баллов " + esc(o.redeemedPoints) : ""}</div></details>`;
+      : `<details><summary>Подробнее</summary><div>${esc(o.userEmail)}<br>${esc(o.pickupAddress || o.address || "Адрес не указан")}<br>${esc(o.comment)}${o.redeemedPoints ? "<br>Списано баллов " + esc(o.redeemedPoints) : ""}</div></details>`;
     return `<article class="ob-ticket" data-order="${esc(o.id)}">
       <div class="ob-line"><strong>№ ${number}</strong><time>${esc(stamp)}</time></div>
       <div class="ob-guest">${esc(o.userName || "Гость")}</div>
       ${o.phone ? `<div class="ob-phone">${esc(o.phone)}</div>` : ""}
+      <div><strong>${esc(orderSummary(o))}</strong></div>
       <div class="ob-items">${esc(o.items || "Состав не указан")}</div>
       <div class="ob-line ob-value"><strong>${esc(rub(o.payable ?? o.total ?? 0))}</strong>${panel ? details : ""}</div>
       ${panel ? "" : details}
       <label class="ob-status"><span>Статус</span>
       <select aria-label="Статус заказа № ${number}" data-current="${o.status}">
-        ${Object.entries(boardLabels).map(([key, name]) =>
+        ${Object.entries(orderStatuses(o)).map(([key, name]) =>
           `<option value="${key}"${key === o.status ? " selected" : ""}>${name}</option>`).join("")}
       </select></label>
     </article>`;
@@ -1252,14 +1349,67 @@ function statusLabel(s){return({new:"новый",pending:"новый",confirmed:
 async function setOrderStatus(orderId,status){try{await api("/api/admin/orders/status",{method:"POST",body:JSON.stringify({orderId,status})});notify(status==="returned"?"Заказ отмечен как возврат":"Статус заказа обновлён");if(typeof loadAdminUsers==="function")loadAdminUsers();if(location.hash==="#adminOrders"&&typeof loadAdminOrdersPage==="function")loadAdminOrdersPage()}catch(err){notify(err.message)}}
 async function toggleBan(userId,banned){try{await api("/api/admin/ban",{method:"POST",body:JSON.stringify({userId,banned})});notify(banned?"Пользователь заблокирован":"Пользователь разблокирован");loadAdminUsers()}catch(err){notify(err.message)}}
 
-function logout(){stopOrdersPolling();const t=authToken();if(t)fetch("/api/logout",{method:"POST",headers:authHeaders()}).catch(()=>{});localStorage.removeItem("makoshOrders");authRemove("makoshUser");authRemove("makoshToken");cart=[];cartOwnerId=null;const redeem=$("redeemPoints");if(redeem)redeem.value=0;renderCart();renderProfile();routeHeaderAuthState();notify("Вы вышли из аккаунта; корзина очищена")}
+function logout(){stopOrdersPolling();checkoutForm.reset();syncCheckout();const t=authToken();if(t)fetch("/api/logout",{method:"POST",headers:authHeaders()}).catch(()=>{});localStorage.removeItem("makoshOrders");authRemove("makoshUser");authRemove("makoshToken");cart=[];cartOwnerId=null;const redeem=$("redeemPoints");if(redeem)redeem.value=0;renderCart();renderProfile();routeHeaderAuthState();notify("Вы вышли из аккаунта; корзина очищена")}
 $("hamb").onclick=()=>{$("nav").classList.toggle("open");$("hamb").setAttribute("aria-expanded",$("nav").classList.contains("open"))};
 $("cartShortcut").onclick=()=>location.hash="cart";$("profileShortcut").onclick=()=>{if(!user()){openAuth(true);return}location.hash="profile"};$("registerMobileLink").onclick=()=>{$("nav").classList.remove("open");if(user()){location.hash="profile";return}openAuth(true)};
 $("authClose").onclick=()=>{$("authModal").classList.remove("open");document.body.classList.remove("auth-open")};$("regTab").onclick=()=>openAuth(true);$("loginTab").onclick=()=>openAuth(false);
 $("authForm").onsubmit=async e=>{e.preventDefault();const phone=$("authEmail").value.trim(),password=$("authPassword").value;const payload=phone.includes("@")?{email:phone.toLowerCase(),password}:{phone,password};if(register){payload.name=$("authName").value.trim();if(!payload.name){notify("Укажите имя");$("authName").focus();return}}const submit=$("authSubmit");submit.disabled=true;submit.textContent="Подождите…";try{const response=await fetch(register?"/api/register":"/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const result=await response.json();if(!response.ok){notify(result.error||"Не удалось выполнить запрос");return}const u=result.user;if(!u||!u.id||!result.token)throw Error("Сервер не вернул данные авторизации");authWrite("makoshUser",JSON.stringify(u));authWrite("makoshToken",result.token);cart=[];cartOwnerId=u.id||null;const redeem=$("redeemPoints");if(redeem)redeem.value=0;renderCart();notify(register?"Аккаунт создан":"Вы вошли в аккаунт");$("authModal").classList.remove("open");document.body.classList.remove("auth-open");routeHeaderAuthState();prefillCustomerForms();if(location.hash!=="#profile"){location.hash="profile"}else{route()}}catch(error){notify("Сервер регистрации недоступен. Проверьте подключение.")}finally{submit.disabled=false;submit.textContent=register?"Зарегистрироваться":"Войти"}};
 $("bookingForm").onsubmit=e=>{e.preventDefault();$("bookingStatus").textContent="Заявка подготовлена. Чтобы подтвердить бронирование, позвоните в кафе: +7 999 694-83-88.";notify("Форма заполнена")};
-$("deliveryForm").onsubmit=async e=>{e.preventDefault();if(!user()){notify("Для оформления заказа зарегистрируйтесь или войдите.");openAuth(true);return}if(!cart.length){notify("Корзина пуста");return}const f=new FormData(e.target),t=cartTotals();const name=String(f.get("name")||"").trim();const phone=String(f.get("phone")||"").trim();const address=String(f.get("address")||"").trim();const comment=String(f.get("comment")||"").trim();if(!name||!phone||!address){notify("Заполните имя, телефон и адрес");return}const btn=e.target.querySelector('button[type="submit"]');if(btn){btn.disabled=true;btn.textContent="Отправка…"}try{const result=await api("/api/orders",{method:"POST",body:JSON.stringify({items:cart.map(x=>({id:x.id,modifiers:x.modifiers,name:x.name,price:x.price,qty:x.qty,cat:x.cat})),total:t.total,payable:t.payable,redeemedPoints:t.redeemed,name,phone,address,comment})});if(result.user)updateStoredUser(result.user);const localOrder={date:new Date().toLocaleString("ru-RU"),items:cart.map(x=>x.name+" × "+x.qty).join(", "),total:t.total,redeemedPoints:t.redeemed,payable:t.payable,address,status:"Новый",id:result.order&&result.order.id};let orders=JSON.parse(localStorage.getItem("makoshOrders")||"[]");orders.push(localOrder);localStorage.setItem("makoshOrders",JSON.stringify(orders));cart=[];const redeem=$("redeemPoints");if(redeem)redeem.value=0;renderCart();e.target.reset();const phoneInput=e.target.querySelector('input[name="phone"]');if(phoneInput)phoneInput.value="+7";notify("Заказ №"+(result.order&&result.order.id?String(result.order.id).slice(0,8):"")+" принят! Ожидайте звонка или обновления статуса в профиле");if(user())location.hash="profile"}catch(err){notify(err.message||"Не удалось оформить заказ")}finally{if(btn){btn.disabled=false;btn.textContent="Оформить заказ на сайте →"}}};
-
+const checkoutForm = $("deliveryForm");
+function syncCheckout() {
+  const pickup = checkoutForm.elements.deliveryType.value === "pickup";
+  $("deliveryAddress").hidden = pickup;
+  $("orderAddress").disabled = pickup;
+  $("orderAddress").required = !pickup;
+  $("pickupInfo").hidden = !pickup;
+  $("orderComment").placeholder = pickup ? "Пожелания к заказу" : "Подъезд, этаж или пожелания";
+}
+checkoutForm.addEventListener("change", syncCheckout);
+window.addEventListener("pageshow", syncCheckout);
+syncCheckout();
+checkoutForm.onsubmit = async (e) => {
+  e.preventDefault();
+  if (!user()) { notify("Для оформления заказа зарегистрируйтесь или войдите."); openAuth(true); return; }
+  if (!cart.length) return notify("Корзина пуста");
+  const f = new FormData(checkoutForm);
+  const deliveryType = f.get("deliveryType"), paymentMethod = f.get("paymentMethod");
+  const name = f.get("name").trim(), phone = f.get("phone").trim();
+  const address = deliveryType === "delivery" ? f.get("address").trim() : "";
+  const comment = f.get("comment").trim();
+  if (!name || !phone || phone === "+7") return notify("Укажите имя и телефон");
+  if (deliveryType === "delivery" && !address) {
+    $("orderAddress").focus();
+    return notify("Укажите адрес доставки");
+  }
+  const t = cartTotals();
+  const btn = checkoutForm.querySelector('button[type="submit"]');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  checkoutForm.dataset.pending = "true";
+  btn.textContent = "Отправка…";
+  try {
+    const result = await api("/api/orders", {method:"POST", body:JSON.stringify({
+      items:cart.map(x=>({id:x.id,modifiers:x.modifiers,name:x.name,price:x.price,qty:x.qty,cat:x.cat})),
+      total:t.total, payable:t.payable, redeemedPoints:t.redeemed,
+      name, phone, deliveryType, paymentMethod, address, comment
+    })});
+    if (result.user) updateStoredUser(result.user);
+    cart = [];
+    $("redeemPoints").value = 0;
+    renderCart();
+    checkoutForm.reset();
+    syncCheckout();
+    prefillCustomerForms();
+    notify("Заказ №" + result.order.id.slice(0,8) + " принят! Статус заказа появится в профиле.");
+    if (user()) location.hash = "profile";
+  } catch(err) {
+    notify(err.message || "Не удалось оформить заказ");
+  } finally {
+    delete checkoutForm.dataset.pending;
+    btn.disabled = previousSite.acceptOrders === false;
+    btn.textContent = "Оформить заказ →";
+  }
+};
 window.addEventListener("hashchange",route);renderCart();route();prefillCustomerForms();
 (function mountSupportDock(){
   function mount(){
@@ -1319,10 +1469,12 @@ async function applyCmsContent(){
     if(/^#[0-9a-f]{6}$/i.test(c.heroTitleColor||"")){const n=document.querySelector(".hero-copy h1");if(n)n.style.color=c.heroTitleColor}
     text(".promo-copy h2",c.loyaltyTitle);
     text(".promo-copy p",c.loyaltyDescription);
+    $("pickupAddress").textContent = c.contactAddress || "г. Зерноград, ул. Карла Маркса, 21";
+    $("pickupHours").textContent = c.contactHours || "";
     text(".map-address",[c.contactAddress,c.contactPhone,c.contactHours].filter(Boolean).join(" · "));
     const footerContact=document.querySelector("footer .footer-note");
     if(footerContact)footerContact.textContent=[c.contactAddress,c.contactHours,c.contactPhone].filter(Boolean).join(" · ");
-    document.querySelectorAll("#bookingForm .hint,#deliveryForm .hint").forEach(n=>{if(c.bookingHint)n.textContent=c.bookingHint});
+    document.querySelectorAll("#bookingForm .hint").forEach(n=>{if(c.bookingHint)n.textContent=c.bookingHint});
     const phone=(c.contactPhone||"").replace(/[^+\d]/g,"");
     document.querySelectorAll('a[href^="tel:"]').forEach(a=>{if(phone)a.href="tel:"+phone;if(c.contactPhone)a.textContent=c.contactPhone});
     await Promise.all([updateImage(".hero-visual img",c.heroImage),updateImage(".promo-grid img",c.loyaltyImage)]);
