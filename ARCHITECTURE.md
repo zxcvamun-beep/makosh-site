@@ -2,7 +2,7 @@
 
 ## 1. Что есть в архиве
 
-Node.js ≥18, http без фреймворка, pg, scrypt, сессии по Bearer. server.js разбирает путь и метод. site.html содержит CSS, JavaScript и страницы с hash-маршрутами. Публичные экраны — #home, #reviews, #booking, #delivery, #cart, #profile, #news, #support. Отзывы представляют собой статические обобщения. У бронирования нет серверного API. Новые клиенты регистрируются по телефону, их email пуст. ai.js уже обращается к совместимому с Chat Completions API.
+Node.js ≥18, http без фреймворка, pg, scrypt, сессии по Bearer. server.js разбирает путь и метод. index.html содержит CSS, JavaScript и страницы с hash-маршрутами. Публичные экраны — #home, #reviews, #booking, #delivery, #cart, #profile, #news, #support. Отзывы представляют собой статические обобщения. У бронирования нет серверного API. Новые клиенты регистрируются по телефону, их email пуст. ai.js уже обращается к совместимому с Chat Completions API.
 
 DATA_DIR содержит users.json и sessions.json, menu.json из menu_seed.json (60 блюд, 8 значений cat), news.json и orders.json. При DATABASE_URL PostgreSQL хранит makosh_auth_store(store_key,store_value JSONB,updated_at) для users/sessions, makosh_site_content(content_key,content JSONB,updated_at) для menu/news. В makosh_messages есть id, user_id, sender_id, sender_role, body, created_at, read_at. В makosh_notifications есть id, user_id, news_id, title, body, created_at, read_at. Чат и уведомления требуют БД. Заказы всегда на диске. Раньше редактор мог создать или удалить новость, изменение блюда поддерживалось, отдельного справочника категорий и почтового провайдера не было.
 
