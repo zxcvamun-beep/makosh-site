@@ -370,3 +370,38 @@ test(
     assert.equal((await u("subscription")).status, "active");
   }
 );
+
+test("Фотографии блюд для телефона и ПК, обновление и перезапуск", async (t) => {
+  const { restart } = await start(t);
+  const admin = await login();
+  const source = fs.readFileSync(path.join(root, "assets/hero.jpg"));
+  const dish = {
+    name: "Новое блюдо",
+    cat: "Шаурма",
+    price: 250,
+    img: "data:image/jpeg;base64," + source.toString("base64"),
+  };
+  const { item } = await admin("admin/menu", dish, 201, await rev(admin));
+  const findDish = async () => (await guest("menu")).items.find((x) => x.id === item.id);
+  const publicItem = await findDish();
+  assert.match(publicItem.img, /^\/api\/menu-image\//);
+  assert.equal((await guest("news")).items[0].image, publicItem.img);
+  const bytes = async (url) => {
+    const response = await fetch(address + url);
+    assert.equal(response.status, 200);
+    return Buffer.from(await response.arrayBuffer());
+  };
+  assert.deepEqual(await bytes(publicItem.img), source);
+  const mobile = await bytes(publicItem.mobileImg);
+  const photo = await require("sharp")(mobile).metadata();
+  assert.equal(photo.width, 480);
+  assert.equal(photo.height, Math.round(600 * 480 / 760));
+  assert(mobile.length < source.length);
+  await restart();
+  assert.deepEqual(await bytes(publicItem.mobileImg), mobile);
+  const session = await login();
+  await session("admin/menu", { ...item, img: "assets/menu/uds_fixed/uds-01.webp" }, 200, await rev(session));
+  assert.equal((await findDish()).mobileImg, undefined);
+  assert.equal((await fetch(address + publicItem.mobileImg)).status, 404);
+  assert.deepEqual(await bytes("/uds-01.webp"), await bytes("/assets/menu/uds_fixed/uds-01.webp"));
+});

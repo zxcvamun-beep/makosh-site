@@ -59,6 +59,8 @@ module.exports = async function catalog({
         ? `assets/menu/uds_fixed/uds-${String(p.id).padStart(2, "0")}.webp`
         : p.img,
   }));
+  const images = require("./menu-images")();
+  let published;
   let categories = stored?.slice() || [],
     news = readNews(),
     view,
@@ -72,6 +74,7 @@ module.exports = async function catalog({
     view = menu.filter((p) => p.available !== false && categories[rank.get(p.cat)]?.available !== false);
     news = news.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     feed = news.filter((n) => n.published !== false);
+    published = images.publish(view, feed);
     menuRev = revision([menu, categories]);
     newsRev = revision(news);
   }
@@ -223,6 +226,7 @@ module.exports = async function catalog({
       changes.news = [announcement, ...news];
     }
     await commit(changes);
+    if (item.img !== old?.img && item.img.startsWith("data:")) await images.prepare(item.img);
     send(res, status, { item, news: announcement });
   }
   function quote(b, user) {
@@ -267,8 +271,9 @@ module.exports = async function catalog({
   return {
     handle,
     quote,
-    publicMenu: () => view,
-    publicNews: () => feed,
+    publicMenu: () => published.items,
+    publicNews: () => published.feed,
+    serveImage: images.serve,
     versions: () => ({ menuRev, newsRev }),
   };
 };
