@@ -608,6 +608,79 @@ body.auth-open{overflow:hidden}
   #menuGrid .price { font-size: clamp(16px, 4.5vw, 20px); line-height: 1.2; min-width: 0; }
   #menuGrid .plus { flex: 0 0 44px; height: 44px; }
 }
+/* Первый экран телефона. Сохраняем один источник изображения и текста из админки. */
+@media (max-width: 940px) {
+  .hero .hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    min-height: 0;
+    gap: 0;
+    padding-block: clamp(20px, 5vw, 32px) 32px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .hero .hero-copy { display: contents; }
+  .hero .hero-copy h1 {
+    order: -2;
+    margin: 0 0 18px;
+    max-width: 100%;
+    font-size: clamp(48px, 14vw, 68px);
+    line-height: 1.06;
+  }
+  .hero .hero-visual {
+    order: -1;
+    display: grid;
+    justify-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    width: min(100%, 480px);
+    height: auto;
+    min-height: 0;
+    aspect-ratio: auto;
+    margin: 0 0 22px;
+  }
+  .hero .hero-visual::before, .hero .hero-stamp { display: none; }
+  .hero .hero-visual img {
+    position: static;
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    max-height: 340px;
+    max-height: clamp(220px, 37svh, 380px);
+    object-fit: contain;
+    object-position: center;
+    border-radius: 18px;
+    box-shadow: 0 10px 24px #4e38221a;
+  }
+  .hero .eyebrow {
+    max-width: 100%;
+    line-height: 1.5;
+    letter-spacing: .12em;
+    text-wrap: balance;
+  }
+  .hero .hero-copy p {
+    margin: 10px 0 0;
+    max-width: min(100%, 480px);
+    line-height: 1.6;
+    text-wrap: pretty;
+  }
+  .hero .hero-actions {
+    display: grid;
+    width: min(100%, 420px);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin-top: 20px;
+  }
+  .hero .hero-actions .btn { min-height: 46px; padding: 12px 14px; }
+}
+@media (max-width: 940px) and (max-height: 480px) and (orientation: landscape) {
+  .hero .hero-grid { padding-top: 12px; }
+  .hero .hero-copy h1 { font-size: 40px; margin-bottom: 12px; }
+  .hero .hero-visual img {
+    max-height: calc(100vh - 160px);
+    max-height: calc(100svh - 160px);
+  }
+}
 </style>
 </head>
 <body>
