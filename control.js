@@ -48,7 +48,7 @@ function create({
     heroDescription: "Пицца, стрит-фуд, WOK и любимые блюда на каждый день.",
     heroImage: "assets/hero.jpg",
     loyaltyTitle: "Условия бонусной программы",
-    loyaltyDescription: "1 балл = 1 ₽. Баллами можно оплатить до 30% стоимости блюд.",
+    loyaltyDescription: "1 балл = 1 ₽. Баллами можно оплатить до 30% стоимости блюд. Если списываете баллы, за этот заказ новые баллы не начисляются.",
     loyaltyImage: "assets/story.jpg",
     contactAddress: "г. Зерноград, ул. Карла Маркса, 21",
     contactPhone: "+7 (999) 694-83-88",

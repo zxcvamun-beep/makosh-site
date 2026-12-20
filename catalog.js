@@ -248,12 +248,17 @@ module.exports = async function catalog({
         modifiers: mods,
       };
     });
-    const total = normalized.reduce((s, x) => s + x.qty * x.price, 0);
+    const subtotal = normalized.reduce((s, x) => s + x.qty * x.price, 0);
     const eligible = normalized.reduce(
       (s, x) =>
         s + (/напит|drink|вода|сок|лимонад|кофе|чай/i.test(x.cat + " " + x.name) ? 0 : x.price * x.qty),
       0
     );
+    // Доставка бесплатна от 800 ₽ по блюдам. Для меньшей суммы добавляется 100 ₽.
+    // Расчёт выполняется на сервере, чтобы итог нельзя было подменить в браузере.
+    const deliveryType = b.deliveryType === undefined ? "delivery" : b.deliveryType;
+    const deliveryFee = deliveryType === "delivery" && subtotal < 800 ? 100 : 0;
+    const total = subtotal + deliveryFee;
     const redeemedPoints = integer(b.redeemedPoints ?? 0);
     const payable = total - redeemedPoints;
     if (
@@ -262,7 +267,7 @@ module.exports = async function catalog({
       payable !== Number(b.payable)
     )
       changed();
-    return { normalized, total, eligible, payable, redeemedPoints };
+    return { normalized, subtotal, total, eligible, deliveryFee, payable, redeemedPoints };
   }
   return {
     handle,

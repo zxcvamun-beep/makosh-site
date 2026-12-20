@@ -303,7 +303,8 @@ function syncOrderPoints(order, users) {
   const earned = Math.max(0, Math.floor(Number(order.pointsEarned) || 0));
   const redeemed = Math.max(0, Math.floor(Number(order.redeemedPoints) || 0));
   const active = !["cancelled", "returned"].includes(normalizeOrderStatus(order.status));
-  const desired = owner && customer(owner) && active ? earned - redeemed : 0;
+  // При списании баллов за этот заказ новые баллы не начисляются.
+  const desired = owner && customer(owner) && active ? (redeemed > 0 ? -redeemed : earned) : 0;
   const delta = desired - current;
   if (owner && delta) owner.points = Math.max(0, Math.floor(Number(owner.points) || 0) + delta);
   order.pointsApplied = desired;
@@ -448,6 +449,7 @@ function orderOptions(order) {
     deliveryType: pickup ? "pickup" : "delivery",
     address: pickup ? "" : order.address || "",
     pickupAddress: pickup ? order.pickupAddress : null,
+    deliveryFee: pickup ? 0 : Math.max(0, Number(order.deliveryFee) || 0),
     paymentMethod: order.paymentMethod || null,
     paymentType: order.paymentType || "Способ оплаты не указан",
   };
@@ -1253,9 +1255,11 @@ async function route(req, res, pathname) {
         return send(res, 401, { error: "Для оформления заказа зарегистрируйтесь или войдите в аккаунт." });
       const settings = control.config();
       if (!settings.acceptOrders) fail(409, "Приём заказов временно приостановлен.");
-      const { normalized, total, payable, redeemedPoints } = catalog.quote(body, sess.user);
+      const { normalized, subtotal, total, deliveryFee, payable, redeemedPoints } = catalog.quote(body, sess.user);
       const options = checkoutOptions(body, settings.content);
-      const earnedPoints = calculateOrderPoints(normalized);
+      const calculatedPoints = calculateOrderPoints(normalized);
+      // За заказ со списанием баллов новые баллы не начисляются.
+      const earnedPoints = redeemedPoints > 0 ? 0 : calculatedPoints;
       const pointsDelta = earnedPoints - redeemedPoints;
       const users = readUsers().map((u) => ({ ...u }));
       const owner = users.find((u) => String(u.id) === String(sess.user.id));
@@ -1278,7 +1282,9 @@ async function route(req, res, pathname) {
         phone,
         items: normalized,
         itemsLabel: normalized.map((x) => x.name + " × " + x.qty).join(", "),
+        subtotal,
         total,
+        deliveryFee,
         redeemedPoints,
         payable,
         ...options,
