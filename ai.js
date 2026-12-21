@@ -1,3 +1,5 @@
+const localAI = require("./local-ai");
+const { field } = require("./common");
 // ИИ является необязательной функцией. Не прерываем запуск сайта, если
 // отдельный провайдер не попал в старую сборку или архив был распакован
 // с неверным корнем проекта.
@@ -26,7 +28,8 @@ function localProvider() {
 async function ask(method, data) {
   const url = process.env.AI_SERVICE_URL;
   let result;
-  if (!url) result = await localProvider()[method](data);
+  if (localAI.enabled()) result = await localAI.request(method, data);
+  else if (!url) result = await localProvider()[method](data);
   else {
     if (!process.env.AI_SERVICE_TOKEN) throw Error("Missing service credential");
     const response = await fetch(new URL("/" + method, url), {
@@ -44,26 +47,27 @@ async function ask(method, data) {
   }
   if (method === "reviewNews") {
     if (
-      typeof result?.corrected !== "string" ||
+      typeof result?.corrected !== "string" || !result.corrected.trim() || result.corrected.length > 4000 ||
       !Number.isInteger(result.score) ||
       result.score < 0 ||
       result.score > 100 ||
-      !Array.isArray(result.issues) ||
-      typeof result.summary !== "string"
+      !Array.isArray(result.issues) || result.issues.length > 30 ||
+      !result.issues.every(item => typeof item === "string" && item.length <= 500) ||
+      typeof result.summary !== "string" || result.summary.length > 1000
     )
       throw Error("Invalid review");
-  } else if (typeof result?.description !== "string") throw Error("Invalid description");
+  } else if (typeof result?.description !== "string" || !result.description.trim() || result.description.length > 400) throw Error("Invalid description");
   return result;
 }
 module.exports = {
-  reviewNews: (text) => ask("reviewNews", text),
+  reviewNews: (text) => ask("reviewNews", field(text, 4000, true)),
   describeDish: (dish) =>
     ask("describeDish", {
-      name: dish.name,
-      category: dish.category,
-      description: dish.description || dish.desc || dish.currentDescription,
-      ingredients: dish.ingredients,
-      price: dish.price,
-      tag: dish.tag,
+      name: field(dish.name, 120, true),
+      category: field(dish.category, 120),
+      description: field(dish.description || dish.desc || dish.currentDescription, 400),
+      ingredients: field(dish.ingredients, 800),
+      price: field(dish.price, 20),
+      tag: field(dish.tag, 40),
     }),
 };
