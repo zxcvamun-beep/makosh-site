@@ -1586,7 +1586,7 @@ function campaigns() {
     .join("");
   return stack(
     !state.enabled
-      ? '<div class="hint">Почта отключена. Для отправки настройте RESEND_API_KEY и MAIL_FROM на сервере. Шаблоны можно редактировать.</div>'
+      ? '<div class="hint">Почта отключена. Настройте серверный почтовый отправитель с подтверждённым доменом. Шаблоны можно редактировать.</div>'
       : "",
     stats(Object.entries(segments).map(([k, v]) => [v, state.segments[k], "Users"])),
     card(
@@ -1672,7 +1672,7 @@ function settingsPreviewMarkup(c = {}) {
   const titleColor = safeHex(c.heroTitleColor, "#000000");
   return `<div class="settings-preview-site">
     <div class="settings-preview-hero" style="background-image:linear-gradient(90deg,#153f30e8 0%,#153f3090 48%,#153f301f 100%),url('${img(heroImage)}')">
-      <div class="settings-preview-hero-copy"><span style="color:${eyebrowColor} !important">${esc(c.heroEyebrow || "Подзаголовок первого экрана")}</span><h3 style="color:${titleColor} !important">${esc(c.heroTitle || "Макошь")}</h3><p>${esc(c.heroDescription || "Описание главной страницы появится здесь.")}</p><button type="button">Заказать на сайте →</button></div>
+      <div class="settings-preview-hero-copy"><span style="color:${eyebrowColor} !important">${esc(c.heroEyebrow || "Подзаголовок первого экрана")}</span>${c.heroTitle ? `<h3 style="color:${titleColor} !important">${esc(c.heroTitle)}</h3>` : ""}<p>${esc(c.heroDescription || "Описание главной страницы появится здесь.")}</p><button type="button">Перейти в меню →</button></div>
     </div>
     <div class="settings-preview-loyalty"><img src="${img(loyaltyImage)}" alt=""><div><small>Бонусная программа</small><h3>${esc(c.loyaltyTitle || "Условия бонусной программы")}</h3><p>${esc(c.loyaltyDescription || "Описание бонусной программы появится здесь.")}</p></div></div>
     <div class="settings-preview-contact"><b>Контакты</b><span>${esc([c.contactAddress, c.contactHours, c.contactPhone].filter(Boolean).join(" · ") || "Адрес, часы работы и телефон")}</span></div>
@@ -1726,7 +1726,7 @@ function settings() {
         input("heroEyebrow", "Подзаголовок первого экрана", c.heroEyebrow),
         input("heroEyebrowColor", "Цвет подзаголовка", c.heroEyebrowColor || "#153f30", "color"),
         input("heroTitle", "Заголовок первого экрана", c.heroTitle),
-        input("heroTitleColor", "Цвет заголовка «Макошь»", c.heroTitleColor || "#000000", "color"),
+        input("heroTitleColor", "Цвет заголовка первого экрана", c.heroTitleColor || "#000000", "color"),
         area("heroDescription", "Описание первого экрана", c.heroDescription, 1200),
         cmsImage("heroImage", "Изображение первого экрана", c.heroImage),
         input("loyaltyTitle", "Заголовок бонусной программы", c.loyaltyTitle),

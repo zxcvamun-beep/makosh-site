@@ -1,16 +1,53 @@
 const { randomUUID: id, randomBytes } = require("node:crypto");
+const { Resend } = require("resend");
 
 const { fail, field, check, revision, customer, email } = require("./common");
 const token = () => randomBytes(32).toString("hex");
 const now = () => new Date().toISOString();
 const day = 86400000;
 module.exports = function mail({ state, readUsers, readOrders, send, origin }) {
-  const enabled = Boolean(process.env.RESEND_API_KEY && process.env.MAIL_FROM && origin);
+  // The API key is read only in this server module and is never exposed to the browser.
+  const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
+  const sender = String(process.env.MAIL_FROM || "").trim();
+  const enabled = Boolean(resend && sender && origin);
   const load = () => state.read("mail");
   const save = (data) => state.write("mail", data);
   const ready = () => {
-    if (!enabled) fail(503, "Почта не настроена. Проверьте переменные окружения сервера.");
+    if (!enabled) fail(503, "Почта не настроена. Задайте RESEND_API_KEY и MAIL_FROM с подтверждённым доменом.");
   };
+  const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const emailLayout = (title, intro, content, action) => `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escapeHtml(title)}</title></head><body style="margin:0;background:#f4efe7;color:#27372c;font-family:Arial,sans-serif"><div style="padding:28px 14px"><div style="max-width:620px;margin:0 auto;background:#fff;border:1px solid #e6ddd1;border-radius:20px;overflow:hidden;box-shadow:0 12px 30px rgba(44,55,42,.08)"><div style="padding:24px 28px;background:#173d2e;color:#fff"><div style="font:700 28px Georgia,serif;letter-spacing:-.4px">Макошь</div><div style="margin-top:5px;color:#d4bd91;font-size:11px;letter-spacing:2px;text-transform:uppercase">Кафе · Зерноград</div></div><div style="padding:30px 28px"><div style="color:#b27537;font-size:11px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase">${escapeHtml(intro)}</div><h1 style="margin:10px 0 14px;color:#173d2e;font:700 30px/1.15 Georgia,serif">${escapeHtml(title)}</h1>${content}${action ? `<p style="margin:26px 0 0"><a href="${escapeHtml(action.href)}" style="display:inline-block;padding:13px 20px;border-radius:999px;background:#c68b45;color:#fff;text-decoration:none;font-weight:700">${escapeHtml(action.label)}</a></p>` : ""}<p style="margin:28px 0 0;color:#7a8178;font-size:12px;line-height:1.6">Если вы не запрашивали это письмо, просто проигнорируйте его.</p></div><div style="padding:18px 28px;background:#f8f5f0;color:#7a8178;font-size:12px">Кафе «Макошь» · Зерноград · +7 (999) 694-83-88</div></div></div></body></html>`;
+  async function sendEmail(payload, idempotencyKey = "") {
+    ready();
+    const options = { signal: AbortSignal.timeout(15000) };
+    if (idempotencyKey) options.headers = { "Idempotency-Key": idempotencyKey };
+    const result = await resend.emails.send({ ...payload, from: sender }, options);
+    if (result?.error) {
+      const error = Error(result.error.message || "Resend не принял письмо.");
+      error.statusCode = result.error.statusCode;
+      throw error;
+    }
+    if (!result?.data?.id) throw Error("Resend не вернул идентификатор письма.");
+    return result.data;
+  }
+  async function sendRegistrationConfirmation(user, verificationToken) {
+    if (!user?.email) return null;
+    return sendEmail({
+      to: [user.email],
+      subject: "Макошь · подтвердите регистрацию",
+      html: emailLayout("Подтвердите регистрацию", `Здравствуйте, ${user.name || "гость"}`, `<p style="margin:0;color:#59635a;font-size:16px;line-height:1.65">Спасибо за регистрацию на сайте кафе «Макошь». Подтвердите e-mail, чтобы завершить настройку аккаунта.</p>`, { href: `${origin}/api/verify-email?token=${encodeURIComponent(verificationToken)}`, label: "Подтвердить e-mail" }),
+      text: `Подтвердите регистрацию в кафе «Макошь»: ${origin}/api/verify-email?token=${verificationToken}`,
+    });
+  }
+  async function sendPasswordReset(user, resetToken) {
+    if (!user?.email) return null;
+    return sendEmail({
+      to: [user.email],
+      subject: "Макошь · восстановление пароля",
+      html: emailLayout("Восстановление пароля", `Здравствуйте, ${user.name || "гость"}`, `<p style="margin:0;color:#59635a;font-size:16px;line-height:1.65">Мы получили запрос на смену пароля. Ссылка действует 30 минут.</p>`, { href: `${origin}/#reset/${encodeURIComponent(resetToken)}`, label: "Задать новый пароль" }),
+      text: `Ссылка для восстановления пароля действует 30 минут: ${origin}/#reset/${resetToken}`,
+    });
+  }
   function audience(data) {
     const users = new Set(
       readUsers()
@@ -326,19 +363,9 @@ module.exports = function mail({ state, readUsers, readOrders, send, origin }) {
       let status = 0,
         providerId;
       try {
-        const response = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          redirect: "error",
-          headers: {
-            Authorization: "Bearer " + process.env.RESEND_API_KEY,
-            "Content-Type": "application/json",
-            "Idempotency-Key": job.id,
-          },
-          body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(15000),
-        });
-        status = response.status;
-        if (response.ok) providerId = (await response.json()).id;
+        const result = await sendEmail(payload, job.id);
+        status = 200;
+        providerId = result.id;
       } catch {}
       // Перечитать изменения подписок и отмен, сделанные во время сетевого запроса.
       await serial(async () => {
@@ -368,6 +395,9 @@ module.exports = function mail({ state, readUsers, readOrders, send, origin }) {
     admin: serialized(admin),
     subscription: serialized(subscription),
     link: serialized(link),
+    sendRegistrationConfirmation,
+    sendPasswordReset,
+    sendEmail,
     enabled,
   };
 };

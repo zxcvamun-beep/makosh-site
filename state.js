@@ -7,6 +7,7 @@ module.exports = async function createState({ db, dataDir, readJson, writeJson }
   const defaults = {
     orders: [],
     bookings: [],
+    passwordResets: [],
     birthdayRewards: [],
     certificates: [
       {
@@ -46,8 +47,9 @@ module.exports = async function createState({ db, dataDir, readJson, writeJson }
       // Контент витрины хранится как часть настроек, поэтому одинаково
       // работает с PostgreSQL и с файловым хранилищем DATA_DIR.
       content: {
-        heroEyebrow: "Вкусно в Зернограде · с заботой о гостях",
-        heroTitle: "Макошь",
+        heroTextVersion: 1,
+        heroEyebrow: "🔥 ГОТОВИМ С ПЫЛУ С ЖАРУ · ЗЕРНОГРАД",
+        heroTitle: "",
         heroEyebrowColor: "#153f30",
         heroTitleColor: "#000000",
         heroDescription:

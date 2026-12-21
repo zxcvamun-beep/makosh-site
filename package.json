@@ -7,9 +7,11 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/integration.js"
+    "test": "node --test test/integration.js",
+    "test:resend": "node scripts/test-resend.js"
   },
   "dependencies": {
-    "pg": "^8.13.1"
+    "pg": "^8.13.1",
+    "resend": "^6.50.0"
   }
 }

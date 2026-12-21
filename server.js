@@ -453,12 +453,16 @@ function publicUser(u) {
     redemptionPercent: Number(currentCertificate?.redemptionPercent) || 0,
     role: u.role || "user",
     banned: !!u.banned,
+    emailVerified: u.email ? u.emailVerified !== false : null,
     ...(staff(u) ? { panelUrl } : {}),
   };
 }
 
 function createToken() {
   return crypto.randomBytes(32).toString("hex");
+}
+function hashToken(value) {
+  return crypto.createHash("sha256").update(String(value || "")).digest("hex");
 }
 
 function getToken(req) {
@@ -826,7 +830,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (["/api/subscription/confirm", "/api/subscription/unsubscribe"].includes(pathname))
         return await mail.link(req, res, url, pathname.endsWith("/confirm"));
-      if (["/api/login", "/api/register"].includes(pathname)) {
+      if (["/api/login", "/api/register", "/api/password/forgot", "/api/password/reset"].includes(pathname)) {
         const ip =
           process.env.TRUST_PROXY === "1" ? req.headers["x-forwarded-for"]?.split(",").pop().trim() : null;
         limit("auth:" + (ip || req.socket.remoteAddress), 30);
@@ -1001,6 +1005,64 @@ async function route(req, res, pathname) {
     return send(res, 201, { item: { id: item.id, status: item.status } });
   }
 
+  // E-mail verification and password recovery stay server-side. The Resend key is never sent to the browser.
+  if (req.method === "GET" && pathname === "/api/verify-email") {
+    const token = String(url.searchParams.get("token") || "");
+    const users = readUsers().slice();
+    const user = users.find((item) => item.emailVerificationToken === hashToken(token));
+    const valid = user && user.emailVerificationExpiresAt && Date.parse(user.emailVerificationExpiresAt) > Date.now();
+    const page = (status, title, message) => {
+      res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" });
+      res.end(`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><body style="margin:0;padding:32px;background:#f4efe7;color:#27372c;font-family:Arial,sans-serif"><main style="max-width:560px;margin:12vh auto;padding:34px;background:#fff;border:1px solid #e6ddd1;border-radius:20px;text-align:center"><div style="font:700 32px Georgia,serif;color:#173d2e">Макошь</div><h1 style="font:700 28px Georgia,serif;color:#173d2e">${title}</h1><p style="color:#59635a;line-height:1.6">${message}</p><a href="${site}" style="display:inline-block;margin-top:12px;padding:13px 20px;border-radius:999px;background:#c68b45;color:#fff;text-decoration:none;font-weight:700">Открыть сайт</a></main></body></html>`);
+    };
+    if (!valid) return page(400, "Ссылка недействительна", "Запросите письмо с подтверждением регистрации ещё раз.");
+    user.emailVerified = true;
+    delete user.emailVerificationToken;
+    delete user.emailVerificationExpiresAt;
+    await writeUsers(users);
+    return page(200, "E-mail подтверждён", "Регистрация завершена. Теперь можно войти в аккаунт.");
+  }
+  if (req.method === "POST" && pathname === "/api/password/forgot") {
+    const body = req.body || {};
+    const address = String(body.email || "").trim().toLowerCase();
+    const users = readUsers();
+    const user = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)
+      ? users.find((item) => String(item.email || "").toLowerCase() === address && customer(item) && !item.banned)
+      : null;
+    if (user) {
+      const resetToken = createToken();
+      const resets = state.read("passwordResets").filter((item) => item.userId !== user.id && Date.parse(item.expiresAt || 0) > Date.now());
+      resets.push({ id: crypto.randomUUID(), userId: user.id, tokenHash: hashToken(resetToken), createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 30 * 60000).toISOString() });
+      await state.write("passwordResets", resets);
+      try {
+        await mail.sendPasswordReset(user, resetToken);
+      } catch (error) {
+        console.error("Не удалось отправить письмо для восстановления пароля:", error.message);
+      }
+    }
+    return send(res, 202, { message: "Если аккаунт с таким e-mail существует, письмо отправлено." });
+  }
+  if (req.method === "POST" && pathname === "/api/password/reset") {
+    const body = req.body || {};
+    const token = String(body.token || "");
+    const password = String(body.password || "");
+    if (password.length < 6 || password.length > 200) return send(res, 400, { error: "Пароль должен содержать минимум 6 символов." });
+    const resets = state.read("passwordResets");
+    const reset = resets.find((item) => item.tokenHash === hashToken(token) && !item.usedAt && Date.parse(item.expiresAt || 0) > Date.now());
+    if (!reset) return send(res, 400, { error: "Ссылка для восстановления недействительна или устарела." });
+    const users = readUsers().slice();
+    const user = users.find((item) => item.id === reset.userId && customer(item) && !item.banned);
+    if (!user) return send(res, 400, { error: "Аккаунт недоступен." });
+    const credentials = await hashPassword(password);
+    Object.assign(user, credentials);
+    reset.usedAt = new Date().toISOString();
+    await writeUsers(users);
+    await state.write("passwordResets", resets);
+    const sessions = Object.fromEntries(Object.entries(readSessions()).filter(([, session]) => session.userId !== user.id));
+    await writeSessions(sessions);
+    return send(res, 200, { ok: true, message: "Пароль изменён. Войдите с новым паролем." });
+  }
+
   // Auth: register / login
   if (req.method === "POST" && (pathname === "/api/register" || pathname === "/api/login")) {
     if (pathname === "/api/login" && req.body.staff === true) control.audit(req, res, pathname);
@@ -1044,12 +1106,15 @@ async function route(req, res, pathname) {
           return send(res, 400, { error: "Укажите имя." });
         }
         const credentials = await hashPassword(password);
+        const verificationToken = validEmail ? createToken() : "";
         const user = {
           id: crypto.randomUUID(),
           name,
           email: validEmail ? legacyEmail : null,
           phone: phone || null,
           birthDate: validEmail ? birthDate : null,
+          emailVerified: validEmail ? false : null,
+          ...(verificationToken ? { emailVerificationToken: hashToken(verificationToken), emailVerificationExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() } : {}),
           salt: credentials.salt,
           passwordHash: credentials.hash,
           points: 0,
@@ -1064,7 +1129,17 @@ async function route(req, res, pathname) {
         const sessions = { ...readSessions() };
         sessions[token] = { userId: user.id, expires: Date.now() + 30 * 24 * 60 * 60 * 1000 };
         await writeSessions(sessions);
-        return send(res, 201, { user: publicUser(user), token });
+        let emailSent = null;
+        if (verificationToken) {
+          try {
+            await mail.sendRegistrationConfirmation(user, verificationToken);
+            emailSent = true;
+          } catch (error) {
+            emailSent = false;
+            console.error("Не удалось отправить письмо подтверждения регистрации:", error.message);
+          }
+        }
+        return send(res, 201, { user: publicUser(user), token, emailSent });
       }
 
       // login

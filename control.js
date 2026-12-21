@@ -41,8 +41,8 @@ function create({
 }) {
   const rawConfig = () => state.read("settings");
   const contentDefaults = {
-    heroEyebrow: "Вкусно в Зернограде · с заботой о гостях",
-    heroTitle: "Макошь",
+    heroEyebrow: "🔥 ГОТОВИМ С ПЫЛУ С ЖАРУ · ЗЕРНОГРАД",
+    heroTitle: "",
     heroEyebrowColor: "#153f30",
     heroTitleColor: "#000000",
     heroDescription: "Пицца, стрит-фуд, WOK и любимые блюда на каждый день.",
@@ -128,11 +128,18 @@ function create({
   const config = () => {
     const current = rawConfig();
     const points = Number(current.birthdayBonusPoints);
+    const content = normalizeContent(current.content, current.content || {});
+    // Применяем новые тексты к прежним настройкам до следующего сохранения в панели.
+    if (!content.heroTextVersion) {
+      content.heroEyebrow = contentDefaults.heroEyebrow;
+      content.heroTitle = contentDefaults.heroTitle;
+      content.heroTextVersion = 1;
+    }
     return {
       ...current,
       birthdayBonusEnabled: current.birthdayBonusEnabled !== false,
       birthdayBonusPoints: Number.isFinite(points) ? Math.max(0, Math.min(1000000, Math.floor(points))) : 100,
-      content: normalizeContent(current.content || {}, current.content || {}),
+      content,
     };
   };
   function audit(req, res, action) {
