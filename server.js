@@ -303,9 +303,13 @@ function syncOrderPoints(order, users) {
   const current = Math.floor(Number(order.pointsApplied) || 0);
   const earned = Math.max(0, Math.floor(Number(order.pointsEarned) || 0));
   const redeemed = Math.max(0, Math.floor(Number(order.redeemedPoints) || 0));
-  const active = !["cancelled", "returned"].includes(normalizeOrderStatus(order.status));
-  // При списании баллов за этот заказ новые баллы не начисляются.
-  const desired = owner && customer(owner) && active ? (redeemed > 0 ? -redeemed : earned) : 0;
+  const status = normalizeOrderStatus(order.status);
+  const active = !["cancelled", "returned"].includes(status);
+  // Кешбек начисляется только после завершения заказа. Списанные баллы
+  // резервируются сразу, чтобы их нельзя было потратить в двух заказах.
+  const desired = owner && customer(owner) && active
+    ? (redeemed > 0 ? -redeemed : status === "completed" ? earned : 0)
+    : 0;
   const delta = desired - current;
   if (owner && delta) owner.points = Math.max(0, Math.floor(Number(owner.points) || 0) + delta);
   order.pointsApplied = desired;
@@ -1305,9 +1309,9 @@ async function route(req, res, pathname) {
       const calculatedPoints = calculateOrderPoints(normalized, currentCertificate?.discountPercent);
       // За заказ со списанием баллов новые баллы не начисляются.
       const earnedPoints = redeemedPoints > 0 ? 0 : calculatedPoints;
-      const pointsDelta = earnedPoints - redeemedPoints;
       const users = readUsers().map((u) => ({ ...u }));
       const owner = users.find((u) => String(u.id) === String(sess.user.id));
+      const initialPointsDelta = owner && customer(owner) && redeemedPoints > 0 ? -redeemedPoints : 0;
       const phone = body.phone
         ? normalizePhone(body.phone) || String(body.phone).trim().slice(0, 30)
         : (sess && sess.user.phone) || null;
@@ -1334,7 +1338,7 @@ async function route(req, res, pathname) {
         payable,
         ...options,
         pointsEarned: earnedPoints,
-        pointsApplied: owner && customer(owner) ? pointsDelta : 0,
+        pointsApplied: initialPointsDelta,
         comment: String(body.comment || "")
           .trim()
           .slice(0, 500),
@@ -1345,8 +1349,8 @@ async function route(req, res, pathname) {
       const orders = readOrders();
       orders.push(order);
       await writeOrders(orders);
-      if (owner && customer(owner)) {
-        owner.points = Math.max(0, Math.floor(Number(owner.points) || 0) + pointsDelta);
+      if (owner && customer(owner) && initialPointsDelta) {
+        owner.points = Math.max(0, Math.floor(Number(owner.points) || 0) + initialPointsDelta);
         await writeUsers(users);
       }
       return send(res, 201, {

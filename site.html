@@ -908,16 +908,26 @@ function cartTotals(){
  const cashback=redeemed>0?0:Math.floor(eligible*cashbackPercent/100);
  return {subtotal,total,eligible,deliveryType,deliveryFee,balance,redemptionPercent,cashbackPercent,max,redeemed,cashback,payable:total-redeemed};
 }
-function renderCart(){ensureCartOwner();let n=cart.reduce((a,x)=>a+x.qty,0);$("cartCount").textContent=n;$("cartLines").innerHTML=cart.length?cart.map((x,i)=>`<div class="cart-line"><span>${escapeHtml(x.name)} × ${x.qty}${isDrink(x)?" · без бонусов":""}</span><b>${rub(x.price*x.qty)}</b><button onclick="removeLine(${i})">×</button></div>`).join(""):"<div class='empty'>Корзина пуста. Добавьте блюда из меню.</div>";let t=cartTotals(),input=$("redeemPoints");if(input){input.disabled=!user()||t.max===0;input.max=t.max;if(Number(input.value)>t.max)input.value=t.max;let actual=cartTotals();$("cartSubtotal").textContent=rub(actual.subtotal);$("deliveryFee").textContent=rub(actual.deliveryFee);$("deliveryHint").textContent=actual.deliveryType==="pickup"?"Самовывоз — бесплатно":actual.deliveryFee?"Доставка 100 ₽ для заказов до 800 ₽":"Бесплатная доставка от 800 ₽";$("cartTotal").textContent=rub(actual.total);$("pointsDiscount").textContent=rub(actual.redeemed);$("payableTotal").textContent=rub(actual.payable);$("cashbackPoints").textContent=actual.cashback+" баллов";$("loyaltyInfo").textContent=user()?`Ваш сертификат: ${actual.cashbackPercent}% кешбека · списание до ${actual.max} баллов из ${actual.balance}.` :"Войдите в профиль, чтобы использовать баллы."}}
+function renderCart(){ensureCartOwner();let n=cart.reduce((a,x)=>a+x.qty,0);$("cartCount").textContent=n;$("cartLines").innerHTML=cart.length?cart.map((x,i)=>`<div class="cart-line"><span>${escapeHtml(x.name)} × ${x.qty}${isDrink(x)?" · без бонусов":""}</span><b>${rub(x.price*x.qty)}</b><button onclick="removeLine(${i})">×</button></div>`).join(""):"<div class='empty'>Корзина пуста. Добавьте блюда из меню.</div>";let t=cartTotals(),input=$("redeemPoints");if(input){input.disabled=!user()||t.max===0;input.max=t.max;if(Number(input.value)>t.max)input.value=t.max;let actual=cartTotals();$("cartSubtotal").textContent=rub(actual.subtotal);$("deliveryFee").textContent=rub(actual.deliveryFee);$("deliveryHint").textContent=actual.deliveryType==="pickup"?"Самовывоз — бесплатно":actual.deliveryFee?"Доставка 100 ₽ для заказов до 800 ₽":"Бесплатная доставка от 800 ₽";$("cartTotal").textContent=rub(actual.total);$("pointsDiscount").textContent=rub(actual.redeemed);$("payableTotal").textContent=rub(actual.payable);const cashbackNode=$("cashbackPoints");if(cashbackNode)cashbackNode.textContent=actual.cashback+" баллов";$("loyaltyInfo").textContent=user()?`Ваш сертификат: ${actual.cashbackPercent}% кешбека · списание до ${actual.max} баллов из ${actual.balance}.` :"Войдите в профиль, чтобы использовать баллы."}}
 function removeLine(index){cart.splice(index,1);saveCart()}
 $("redeemPoints").addEventListener("input",()=>{let t=cartTotals();if(Number($("redeemPoints").value)>t.max)$("redeemPoints").value=t.max;renderCart()});
 async function refreshCartLoyalty(){
  const u=user();
  if(!u||!authToken())return;
  try{
-  const data=await api("/api/me");
+  const data=await api("/api/orders/me");
   if(user()?.id!==u.id)return;
-  if(data.user){updateStoredUser(data.user);renderCart();}
+  if(data.user){
+   const current=(data.loyalty?.certificates||[]).find(item=>String(item.id)===String(data.loyalty?.currentId));
+   updateStoredUser({
+    ...data.user,
+    certificateId:data.loyalty?.currentId||data.user.certificateId||null,
+    certificateName:current?.name||data.user.certificateName||null,
+    cashbackPercent:Number(current?.discountPercent ?? data.user.cashbackPercent)||0,
+    redemptionPercent:Number(current?.redemptionPercent ?? data.user.redemptionPercent)||0,
+   });
+   renderCart();
+  }
  }catch(_){/* Корзина продолжает работать с последними сохранёнными данными. */}
 }
 function routeHeaderAuthState(){const u=user();const b=$("profileShortcut");if(b)b.textContent=u?"Мой профиль":"Зарегистрироваться";const m=$("registerMobileLink");if(m){m.hidden=false;m.textContent=u?"Мой профиль":"Зарегистрироваться";m.setAttribute("aria-label",u?"Открыть мой профиль":"Зарегистрироваться")}}
