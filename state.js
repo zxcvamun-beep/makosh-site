@@ -9,6 +9,7 @@ module.exports = async function createState({ db, dataDir, readJson, writeJson }
     bookings: [],
     passwordResets: [],
     birthdayRewards: [],
+    rewardRates: { ...require("./rewards").defaults },
     greetingTemplate: {
       subject: "С днём рождения, {имя}!",
       body: "{имя}, поздравляем с днём рождения!\n\nДарим вам баллы в кафе «Макошь». Ваш подарок — {баллы} баллов. Срок действия — {срок}.\n\nЖдём вас в гости!",
@@ -50,6 +51,8 @@ module.exports = async function createState({ db, dataDir, readJson, writeJson }
       birthdayBonusEnabled: true,
       birthdayBonusPoints: 100,
       birthdayBonusDays: 7,
+      birthdayLeadDays: 0,
+      birthdayMailEnabled: false,
       // Контент витрины хранится как часть настроек, поэтому одинаково
       // работает с PostgreSQL и с файловым хранилищем DATA_DIR.
       content: {
@@ -63,7 +66,7 @@ module.exports = async function createState({ db, dataDir, readJson, writeJson }
         heroImage: "assets/hero.jpg",
         loyaltyTitle: "Условия бонусной программы",
         loyaltyDescription:
-          "Кешбек начисляется баллами по проценту текущего сертификата за блюда. Процент списания и размер кешбека зависят от сертификата. Напитки не участвуют в бонусной программе.",
+          "Скидка действует на блюда. Кешбэк начисляется баллами после завершения заказа, если вы не списывали баллы. Напитки и доставка не участвуют.",
         loyaltyImage: "assets/story.jpg",
         contactAddress: "г. Зерноград, ул. Карла Маркса, 21",
         contactPhone: "+7 (999) 694-83-88",

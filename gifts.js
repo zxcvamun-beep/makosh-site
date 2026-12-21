@@ -2,8 +2,7 @@
 const { randomUUID } = require("node:crypto");
 const { fail, customer, integer, field, revision, check } = require("./common");
 const day = 86400000;
-const dateFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" });
-const moscowDay = (now) => dateFormat.format(now);
+const { moscowDay, nextBirthday } = require("./birthdays");
 const deadline = (time) => new Date(time).toLocaleString("ru-RU", {
   timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit", year: "numeric",
   hour: "2-digit", minute: "2-digit"
@@ -81,10 +80,20 @@ function validateTemplate(b) {
 }
 function create({ state, readUsers, writeUsers, mail, send, settings }) {
   const eligible = u => customer(u) && !u.banned;
-  const legacy = year => new Map(state.read("birthdayRewards")
-    .filter(r => Number(r.year) === year).map(r => [String(r.userId), r]));
-  const birthday = (u, date) => u.birthDate?.slice(5) === date.slice(5);
-  const existing = (u, year, old) => u.gifts?.find(g => g.year === year) || old.get(String(u.id));
+  const legacy = () => new Map(state.read("birthdayRewards")
+    .map(r => [r.year + ":" + r.userId, r]));
+  const birthday = (u, date) => nextBirthday(u.birthDate, date)?.daysUntil === 0;
+  const existing = (u, year, old) => u.gifts?.find(g => g.year === year) || old.get(year + ":" + u.id);
+  function compose(u, gift, spec, requestId) {
+    const vars = { имя:String(u.name || "гость").replace(/[\r\n]/g," "), баллы:gift.points,
+      срок:gift.expires ? deadline(gift.expires) : "без ограничения срока" };
+    const render = value => value.replace(/\{(имя|баллы|срок)\}/g, (_, key) => vars[key]);
+    gift.greetingId = requestId;
+    gift.subject = render(spec.subject);
+    if (mail.enabled && u.email) {
+      gift.letter = { email:u.email, subject:gift.subject, body:render(spec.body) };
+    } else gift.noMail = u.email ? "disabled" : "missing";
+  }
   const pending = users => users.flatMap(u => (u.gifts || []).filter(g => g.letter)
     .map(g => ({ userId:u.id, giftId:g.id, expires:g.expires, ...g.letter })));
   async function flush(users) {
@@ -95,15 +104,26 @@ function create({ state, readUsers, writeUsers, mail, send, settings }) {
     await writeUsers(users);
   }
   async function sweep(users, now = Date.now()) {
-    const date = moscowDay(now), year = Number(date.slice(0,4)), old = legacy(year);
-    const cfg = settings();
+    const date = moscowDay(now), old = legacy(), cfg = settings();
+    const lead = cfg.birthdayLeadDays ?? 0;
+    const target = new Date(Date.parse(date) + lead * day).toISOString().slice(0, 10);
+    const template = cfg.birthdayMailEnabled && state.read("greetingTemplate");
     let changed = false;
     for (const user of users) {
       if (expire(user, now)) changed = true;
-      if (!cfg.birthdayBonusEnabled || !cfg.birthdayBonusPoints || !eligible(user) ||
-          !birthday(user, date) || existing(user, year, old)) continue;
-      grant(user, cfg.birthdayBonusPoints, cfg.birthdayBonusDays, now, year);
-      changed = true;
+      if (!cfg.birthdayBonusEnabled || !cfg.birthdayBonusPoints || !eligible(user)) continue;
+      const next = nextBirthday(user.birthDate, target);
+      if (!next || next.daysUntil !== 0) continue;
+      // Ключом служит год дня рождения, даже когда поздравляем в декабре за январь.
+      let gift = existing(user, next.year, old);
+      if (!gift) {
+        gift = grant(user, cfg.birthdayBonusPoints, cfg.birthdayBonusDays, now, next.year);
+        changed = true;
+      }
+      if (template && gift.id && !gift.greetingId && gift.expires > now && !user.legacyGreetings?.[next.year]) {
+        compose(user, gift, template, "birthday-" + next.year + "-" + user.id);
+        changed = true;
+      }
     }
     if (changed) await writeUsers(users);
     try { await flush(users); }
@@ -119,7 +139,7 @@ function create({ state, readUsers, writeUsers, mail, send, settings }) {
       await state.write("greetingTemplate", next);
       return send(res,200,{revision:revision(next)});
     }
-    const now = Date.now(), date = moscowDay(now), year = Number(date.slice(0,4)), old = legacy(year);
+    const now = Date.now(), date = moscowDay(now), year = Number(date.slice(0,4)), old = legacy();
     const users = readUsers();
     const clients = users.filter(eligible);
     if (route === "greetings" && req.method === "GET") {
@@ -161,25 +181,16 @@ function create({ state, readUsers, writeUsers, mail, send, settings }) {
         stats.total += spec.points;
       } else {
         stats.reused++;
-        if (gift === old.get(String(u.id))) {
+        if (gift === old.get(year + ":" + u.id)) {
           // Старые подарки уже вошли в баланс, срок задним числом им не назначаем.
           (u.legacyGreetings ??= {})[year] = b.requestId;
           gift = { id:randomUUID(), points:gift.points, left:0, awardedAt:now, expires:null, legacy:true };
           (u.gifts ??= []).push(gift);
         }
       }
-      const vars = { имя:String(u.name||"гость").replace(/[\r\n]/g," "), баллы:gift.points,
-        срок:gift.expires ? deadline(gift.expires) : "без ограничения срока" };
-      const render = value => value.replace(/\{(имя|баллы|срок)\}/g, (_, key) => vars[key]);
-      gift.greetingId = b.requestId;
-      gift.subject = render(spec.subject);
-      if (mail.enabled && u.email) {
-        gift.letter = { email:u.email, subject:gift.subject, body:render(spec.body) };
-        stats.letters++;
-      } else {
-        gift.noMail = u.email ? "disabled" : "missing";
-        stats.noMail++;
-      }
+      compose(u, gift, spec, b.requestId);
+      if (gift.letter) stats.letters++;
+      else stats.noMail++;
     }
     // Баланс и ещё не переданные почтовой очереди письма записываются вместе.
     if (stats.credited || stats.reused) await writeUsers(users);

@@ -109,6 +109,7 @@ const pages = [
   ["adminProducts", "Товары и услуги", "UtensilsCrossed", "editor", "Контент"],
   ["adminNews", "Новости", "Newspaper", "editor"],
   ["adminCertificates", "Сертификаты", "Ticket", "*"],
+  ["adminRewards", "Баллы и кешбек", "Banknote", "admin"],
   ["adminSecurity", "Безопасность", "ShieldCheck"],
   ["adminAI", "Макошь ИИ", "Sparkles", "editor"],
   ["adminExtensions", "Расширения", "Blocks", "*"],
@@ -578,6 +579,7 @@ const endpoints = {
   adminStatistics: "orders",
   adminOperations: "orders",
   adminCertificates: "certificates",
+  adminRewards: "reward-rates",
   adminAI: "birthday-settings",
   adminProducts: "menu",
   adminNews: "news",
@@ -646,7 +648,7 @@ setInterval(() => {
     return;
   }
   if (
-    ["adminSettings", "adminSecurity", "adminEmployees", "adminAI"].includes(page) ||
+    ["adminSettings", "adminSecurity", "adminEmployees", "adminAI", "adminRewards"].includes(page) ||
     pauseRefresh()
   )
     api("me").catch(error);
@@ -669,6 +671,7 @@ function paint() {
     adminEmployees: employees,
     adminSecurity: employees,
     adminCertificates: certificates,
+    adminRewards: () => '<div id="rewardSettings"></div>',
   }[page];
   content.innerHTML = renderer
     ? renderer()
@@ -692,6 +695,8 @@ function paint() {
     };
   filterList();
   if (page === "adminCertificates") wireCertificates();
+  if (page === "adminRewards") window.MakoshRewards.mount($("#rewardSettings"),
+    (body, rev) => api("admin/reward-rates", body, rev), state);
   if (page === "adminAI") window.mountGreetings($("#greetingStudio"),
     (path, body, rev) => api("admin/" + path, body, rev), state, admin());
 }
@@ -836,7 +841,7 @@ function certificates() {
   const rows = items.map((item, index) => `<article class="certificate-card" draggable="true" data-cert-id="${esc(item.id)}">
     <div class="certificate-top">
       <div class="certificate-field certificate-name"><label>Название статуса<input data-cert-field="name" value="${esc(item.name)}" maxlength="120"></label></div>
-      <div class="certificate-field"><label>Процент кешбека<input data-cert-field="discountPercent" type="number" min="0" max="100" step="0.01" value="${esc(item.discountPercent)}"><span class="certificate-suffix">%</span></label></div>
+      <div class="certificate-field"><label>Общий кешбэк<input readonly type="number" value="${esc(state.rates?.cashbackPercent ?? 7)}"><span class="certificate-suffix">%</span></label></div>
       <div class="certificate-field"><label>Процент списания<input data-cert-field="redemptionPercent" type="number" min="0" max="100" step="0.01" value="${esc(item.redemptionPercent)}"><span class="certificate-suffix">%</span></label></div>
       <div class="certificate-actions">
         <button type="button" class="plain certificate-move" data-cert-action="move-up" data-cert-id="${esc(item.id)}" aria-label="Переместить выше" ${index === 0 ? "disabled" : ""}>↕</button>
@@ -847,7 +852,7 @@ function certificates() {
     <div class="certificate-conditions">${(item.conditions || []).map((condition) => certificateCondition(condition, item.id)).join("")}</div>
   </article>`).join("");
   return `<section class="certificate-editor">
-    <div class="certificate-intro"><div><h2>Статусы лояльности</h2><p class="meta">Настройте условия перехода между статусами и бонусы клиента.</p></div><button type="button" class="primary" data-cert-action="add-status">${icon("Plus")}Добавить статус</button></div>
+    <div class="certificate-intro"><div><h2>Статусы лояльности</h2><p class="meta">Здесь задаются статусы и лимиты списания. Скидка и кешбэк для всех клиентов настраиваются во вкладке «Баллы и кешбек».</p></div><button type="button" class="primary" data-cert-action="add-status">${icon("Plus")}Добавить статус</button></div>
     <div class="certificate-list">${rows || empty("Добавьте первый статус", "Ticket")}</div>
     <div class="certificate-footer"><span class="meta">Изменения сохраняются после нажатия кнопки.</span><button type="button" class="primary" data-cert-action="save-certificates">Сохранить изменения</button></div>
   </section>`;
@@ -1412,8 +1417,8 @@ actions.order = (id) => {
   const payable = Number(o.payable ?? total) || 0;
   const redeemed = Number(o.redeemedPoints) || 0;
   const earned = Number(o.pointsEarned) || 0;
-  const benefit = Math.max(0, total - payable);
-  const benefitPercent = total ? (benefit / total * 100).toFixed(2).replace(".00", "") : "0";
+  const benefit = Number(o.discount ?? Math.max(0, total - payable - redeemed));
+  const benefitPercent = o.discountPercent || 0;
   const itemRows = String(o.items || "Состав заказа не указан").split(/,\s*/).map((item) =>
     `<div class="order-detail-item"><span>${esc(item)}</span></div>`
   ).join("");
@@ -1422,12 +1427,12 @@ actions.order = (id) => {
     <section class="order-detail-section"><h3>Тип оплаты</h3><div class="order-detail-total"><b>${esc(o.paymentType || "Способ оплаты не указан")}</b><strong>${rub(payable)}</strong></div></section>
     <section class="order-detail-section"><h3>Детали оплаты</h3>
       ${itemRows}
-      <div class="order-detail-row"><span>Всего товаров на сумму</span><b>${rub(total)}</b></div>
-      <div class="order-detail-row muted"><span>Выгода клиента${benefit ? ` (${benefitPercent}%)` : ""}</span><b>${benefit ? rub(benefit) : "—"}</b></div>
+      <div class="order-detail-row"><span>Заказ с учётом доставки</span><b>${rub(total)}</b></div>
+      <div class="order-detail-row muted"><span>Скидка на блюда${benefit ? ` (${benefitPercent}%)` : ""}</span><b>${benefit ? rub(benefit) : "—"}</b></div>
       <div class="order-detail-row muted"><span>Баллы</span><b>${redeemed ? "−" + rub(redeemed) : "—"}</b></div>
       <div class="order-detail-row strong"><span>Сумма заказа</span><b>${rub(payable)}</b></div>
     </section>
-    <section class="order-detail-section"><div class="order-detail-row strong"><span>Итого к оплате</span><b>${rub(payable)}</b></div><div class="order-detail-row bonus"><span>Бонусов клиенту</span><b>✪ ${rub(earned)}</b></div></section>
+    <section class="order-detail-section"><div class="order-detail-row strong"><span>Итого к оплате</span><b>${rub(payable)}</b></div><div class="order-detail-row bonus"><span>Бонусов клиенту</span><b>✪ ${earned} баллов</b></div></section>
     <section class="order-detail-section"><h3>Получатель</h3><p class="order-detail-name">${esc(o.userName || "Гость")}</p><p class="meta">${esc(o.phone || o.userEmail || "Контакты не указаны")}</p></section>
     <section class="order-detail-section"><h3>Клиент</h3><div class="order-detail-client"><span class="order-detail-avatar">${esc((o.userName || "Г").slice(0, 1).toUpperCase())}</span><div><b>${esc(o.userName || "Гость")}</b><p class="meta">${esc(o.phone || o.userEmail || "Контакты не указаны")}</p></div></div>${o.userId ? btn("client", "Открыть профиль клиента", "UserRound", o.userId) : ""}</section>
     <section class="order-detail-section"><h3>${o.deliveryType === "pickup" ? "Самовывоз из кафе" : "Доставка"}</h3><p>${esc(o.pickupAddress || o.address || "Адрес не указан")}</p>${o.comment ? `<p class="meta">${esc(o.comment)}</p>` : ""}</section>
@@ -1456,7 +1461,7 @@ function loyaltyBanners(loyalty) {
       return `<article class="loyalty-banner ${active ? "active" : item.achieved ? "earned" : "locked"}">
         <div class="loyalty-banner-mark">${icon(item.achieved ? "CircleCheck" : "Ticket")}</div>
         <div class="loyalty-banner-body"><div class="loyalty-banner-title"><strong>${esc(item.name)}</strong><span>${status}</span></div>
-          <div class="loyalty-banner-benefits">Скидка ${esc(item.discountPercent)}% · Списание ${esc(item.redemptionPercent)}%</div>
+          <div class="loyalty-banner-benefits">Скидка ${esc(item.discountPercent)}% · Кешбэк ${esc(item.cashbackPercent)}% · Списание ${esc(item.redemptionPercent)}%</div>
           <div class="loyalty-banner-condition">${(item.conditions || []).map(loyaltyConditionText).map(esc).join(" или ")}</div>
           <div class="loyalty-progress"><i style="width:${progress}%"></i></div>
         </div><b class="loyalty-progress-value">${progress}%</b>

@@ -48,7 +48,7 @@ function create({
     heroDescription: "Пицца, стрит-фуд, WOK и любимые блюда на каждый день.",
     heroImage: "assets/hero.jpg",
     loyaltyTitle: "Условия бонусной программы",
-    loyaltyDescription: "Кешбек начисляется по проценту текущего сертификата. Процент списания зависит от сертификата. При списании баллов за этот заказ новые баллы не начисляются.",
+    loyaltyDescription: "Скидка действует на блюда. Кешбэк начисляется баллами после завершения заказа, если вы не списывали баллы. Напитки и доставка не участвуют.",
     loyaltyImage: "assets/story.jpg",
     contactAddress: "г. Зерноград, ул. Карла Маркса, 21",
     contactPhone: "+7 (999) 694-83-88",
@@ -73,34 +73,12 @@ function create({
     if (!/^#[0-9a-f]{6}$/i.test(color)) fail(400, "Выберите цвет из палитры.");
     return color;
   };
-  function birthdayList() {
-    const now = new Date();
-    const parts = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Europe/Moscow",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).formatToParts(now);
-    const today = Object.fromEntries(parts.filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
-    const todayDate = Date.UTC(Number(today.year), Number(today.month) - 1, Number(today.day));
-    return readUsers()
-      .filter((user) => customer(user) && !user.banned && /^\d{4}-\d{2}-\d{2}$/.test(String(user.birthDate || "")))
-      .map((user) => {
-        const [, month, day] = user.birthDate.split("-").map(Number);
-        let year = Number(today.year);
-        let next = Date.UTC(year, month - 1, day);
-        if (next < todayDate) next = Date.UTC(++year, month - 1, day);
-        return {
-          userId: user.id,
-          name: user.name,
-          email: user.email || null,
-          birthDate: user.birthDate,
-          nextDate: new Date(next).toISOString().slice(0, 10),
-          daysUntil: Math.round((next - todayDate) / 86400000),
-          points: Number(user.points) || 0,
-        };
-      })
-      .sort((a, b) => a.daysUntil - b.daysUntil);
+  function schedule(config) {
+    return {
+      birthdayBonusEnabled:config.birthdayBonusEnabled, birthdayBonusPoints:config.birthdayBonusPoints,
+      birthdayBonusDays:config.birthdayBonusDays, birthdayLeadDays:config.birthdayLeadDays,
+      birthdayMailEnabled:config.birthdayMailEnabled
+    };
   }
   function normalizeContent(value, previous = {}) {
     const raw = value && typeof value === "object" ? value : {};
@@ -115,7 +93,7 @@ function create({
       heroDescription: contentField(raw.heroDescription ?? previous.heroDescription, 1200),
       heroImage: contentImage(raw.heroImage ?? previous.heroImage),
       loyaltyTitle: contentField(raw.loyaltyTitle ?? previous.loyaltyTitle, 200),
-      loyaltyDescription: /1\s*балл\s*=\s*1\s*₽|до\s*30%/i.test(String(loyaltyDescription || ""))
+      loyaltyDescription: /^Кешбек начисляется (?:баллами )?по проценту текущего сертификата|1\s*балл\s*=\s*1\s*₽|до\s*30%/i.test(String(loyaltyDescription || ""))
         ? contentDefaults.loyaltyDescription
         : contentField(loyaltyDescription, 1600),
       loyaltyImage: contentImage(raw.loyaltyImage ?? previous.loyaltyImage),
@@ -138,6 +116,8 @@ function create({
     return {
       ...current,
       birthdayBonusEnabled: current.birthdayBonusEnabled !== false,
+      birthdayMailEnabled: current.birthdayMailEnabled === true,
+      birthdayLeadDays: Number.isInteger(current.birthdayLeadDays) && current.birthdayLeadDays >= 0 && current.birthdayLeadDays <= 365 ? current.birthdayLeadDays : 0,
       birthdayBonusDays: Number.isInteger(current.birthdayBonusDays) && current.birthdayBonusDays >= 1 && current.birthdayBonusDays <= 3650 ? current.birthdayBonusDays : 7,
       birthdayBonusPoints: Number.isFinite(points) ? Math.max(0, Math.min(1000000, Math.floor(points))) : 100,
       content,
@@ -201,49 +181,61 @@ function create({
         await state.write("settings", {
           notice: field(b.notice, 300),
           acceptOrders: b.acceptOrders,
-          birthdayBonusEnabled: current.birthdayBonusEnabled,
-          birthdayBonusPoints: current.birthdayBonusPoints,
-          birthdayBonusDays: current.birthdayBonusDays,
+          ...schedule(current),
           content: normalizeContent(b.content, previous),
         });
         return send(res, 200, { ok: true });
       }
     }
     if (route === "birthday-settings") {
-      const current = config();
-      const rev = revision({ birthdayBonusEnabled: current.birthdayBonusEnabled, birthdayBonusPoints: current.birthdayBonusPoints, birthdayBonusDays: current.birthdayBonusDays });
-      if (req.method === "GET")
-        return send(res, 200, {
-          birthdayBonusEnabled: current.birthdayBonusEnabled,
-          birthdayBonusPoints: current.birthdayBonusPoints,
-          birthdayBonusDays: current.birthdayBonusDays,
-          birthdays: birthdayList(),
-          revision: rev,
-        });
+      const current = config(), options = schedule(current), rev = revision(options);
+      if (req.method === "GET") {
+        const { upcoming, horizon } = require("./birthdays");
+        return send(res, 200, { ...options, birthdays:upcoming(readUsers()), horizon, revision:rev });
+      }
       if (req.method === "POST") {
         check(req, rev);
-        if (typeof b.birthdayBonusEnabled !== "boolean") fail(400, "Укажите, включено ли автоматическое начисление.");
+        const lead = b.birthdayLeadDays ?? options.birthdayLeadDays;
+        const enabled = b.birthdayMailEnabled ?? options.birthdayMailEnabled;
+        if (typeof b.birthdayBonusEnabled !== "boolean" || typeof enabled !== "boolean")
+          fail(400, "Проверьте параметры автоматизации.");
+        if (!Number.isInteger(lead) || lead < 0 || lead > 365) fail(400, "Срок отправки — от 0 до 365 дней.");
+        if (req.actor?.role !== "admin" && (enabled !== options.birthdayMailEnabled || lead !== options.birthdayLeadDays || enabled))
+          fail(403, "Рассылкой управляет администратор.");
         const days = Number(b.birthdayBonusDays ?? current.birthdayBonusDays);
         if (!Number.isInteger(days) || days < 1 || days > 3650) fail(400, "Укажите срок от 1 до 3650 дней.");
         const points = Number(b.birthdayBonusPoints);
-        if (!Number.isFinite(points) || !Number.isInteger(points) || points < 0 || points > 1000000)
-          fail(400, "Количество баллов должно быть целым числом от 0 до 1 000 000.");
-        const previous = current.content || {};
-        await state.write("settings", {
-          notice: field(current.notice, 300),
-          acceptOrders: current.acceptOrders !== false,
-          birthdayBonusEnabled: b.birthdayBonusEnabled,
-          birthdayBonusPoints: points,
-          birthdayBonusDays: days,
-          content: normalizeContent(previous, previous),
-        });
-        return send(res, 200, { ok: true, birthdayBonusEnabled: b.birthdayBonusEnabled, birthdayBonusPoints: points, birthdayBonusDays: days, revision: revision({ birthdayBonusEnabled: b.birthdayBonusEnabled, birthdayBonusPoints: points, birthdayBonusDays: days }) });
+        if (!Number.isInteger(points) || points < 0 || points > 1000000 || (enabled && !points))
+          fail(400, "Укажите количество баллов от 1 до 1 000 000 для подарка с письмом.");
+        const next = {
+          birthdayBonusEnabled:b.birthdayBonusEnabled, birthdayBonusPoints:points, birthdayBonusDays:days,
+          birthdayLeadDays:lead, birthdayMailEnabled:enabled
+        };
+        await state.write("settings", { ...current, ...next });
+        return send(res, 200, { ok:true, ...next, revision:revision(next) });
       }
+    }
+    if (route === "reward-rates") {
+      const current = state.read("rewardRates");
+      const rev = revision(current);
+      if (req.method === "GET") return send(res, 200, { ...current, revision:rev });
+      if (req.method !== "POST") fail(405, "Метод не поддерживается.");
+      check(req,rev);
+      const next = {};
+      for (const key of ["discountPercent","cashbackPercent"]) {
+        const rate = b[key];
+        if (typeof rate !== "number" || !Number.isFinite(rate) || rate < 0 || rate > 100 ||
+            Math.round(rate * 100) / 100 !== rate)
+          fail(400, "Введите проценты от 0 до 100 с точностью до сотых.");
+        next[key] = rate;
+      }
+      await state.write("rewardRates",next);
+      return send(res,200,{ ...next, revision:revision(next) });
     }
     if (route === "certificates") {
       const current = Array.isArray(state.read("certificates")) ? state.read("certificates") : [];
       const rev = revision(current);
-      if (req.method === "GET") return send(res, 200, { items: current, revision: rev });
+      if (req.method === "GET") return send(res, 200, { items: current, rates:state.read("rewardRates"), revision: rev });
       if (req.method === "POST") {
         check(req, rev);
         if (!Array.isArray(b.items) || b.items.length > 100)

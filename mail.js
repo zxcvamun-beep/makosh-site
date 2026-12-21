@@ -66,31 +66,7 @@ module.exports = function mail({ state, readUsers, readOrders, send, origin }) {
     };
   }
   function birthdays() {
-    const today = new Date();
-    const start = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
-    return readUsers()
-      .filter((u) => customer(u) && !u.banned && /^\d{4}-\d{2}-\d{2}$/.test(String(u.birthDate || "")))
-      .map((u) => {
-        const [year, month, dayOfMonth] = u.birthDate.split("-").map(Number);
-        let nextYear = today.getUTCFullYear();
-        let next = Date.UTC(nextYear, month - 1, dayOfMonth);
-        if (next < start) {
-          nextYear++;
-          next = Date.UTC(nextYear, month - 1, dayOfMonth);
-        }
-        const age = nextYear - year;
-        return {
-          userId: u.id,
-          name: u.name,
-          email: u.email || null,
-          birthDate: u.birthDate,
-          nextDate: new Date(next).toISOString().slice(0, 10),
-          daysUntil: Math.round((next - start) / day),
-          age,
-          points: Number(u.points) || 0,
-        };
-      })
-      .sort((a, b) => a.daysUntil - b.daysUntil);
+    return require("./birthdays").upcoming(readUsers());
   }
   function enqueue(data, sub, campaign) {
     data.jobs.push({

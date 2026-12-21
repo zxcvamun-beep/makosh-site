@@ -1,3 +1,4 @@
+const rewards = require("./rewards");
 const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID: id } = require("node:crypto");
@@ -233,7 +234,7 @@ module.exports = async function catalog({
     await commit(changes);
     send(res, status, { item, news: announcement });
   }
-  function quote(b, user, certificate = null) {
+  function quote(b, user, certificate = null, rates = rewards.defaults) {
     if (!Array.isArray(b.items) || !b.items.length || b.items.length > 50)
       fail(400, "Нужно от 1 до 50 позиций.");
     const changed = () => fail(409, "Меню изменилось. Соберите корзину заново.");
@@ -268,15 +269,18 @@ module.exports = async function catalog({
     const deliveryFee = deliveryType === "delivery" && subtotal < 800 ? 100 : 0;
     const total = subtotal + deliveryFee;
     const redeemedPoints = integer(b.redeemedPoints ?? 0);
-    const redemptionPercent = Math.max(0, Math.min(100, Number(certificate?.redemptionPercent) || 0));
-    const payable = total - redeemedPoints;
+    const redemptionPercent = Number(certificate?.redemptionPercent ?? 7);
+    const { discount, maxRedemption, cashback } = rewards.calculate(eligible, rates, redeemedPoints, redemptionPercent);
+    const payable = total - discount - redeemedPoints;
     if (
-      redeemedPoints > Math.min(user.points || 0, Math.floor((eligible * redemptionPercent) / 100)) ||
+      redeemedPoints > Math.min(user.points || 0, maxRedemption) ||
       total !== Number(b.total) ||
-      payable !== Number(b.payable)
+      payable !== Number(b.payable) ||
+      (b.cashback !== undefined && cashback !== b.cashback)
     )
-      changed();
-    return { normalized, subtotal, total, eligible, deliveryFee, payable, redeemedPoints, redemptionPercent };
+      fail(409, "Изменились условия заказа. Проверьте сумму в корзине и повторите оформление.");
+    return { normalized, subtotal, total, eligible, deliveryFee, payable, redeemedPoints, redemptionPercent,
+      discount, cashback };
   }
   function publicReviews() {
     return reviews.filter((item) => item.published !== false).map(({ id, name, rating, body, createdAt }) => ({ id, name, rating, body, createdAt }));

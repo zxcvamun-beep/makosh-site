@@ -19,35 +19,168 @@ window.mountGreetings = async function mountGreetings(root, call, automation, ca
     let [auto, data] = await Promise.all([automation || call("birthday-settings"), canSend ? call("greetings") : null]);
     root.innerHTML = `
       <div class="mg-tabs" aria-label="Разделы поздравлений">
+        ${canSend ? '<button type="button" data-view="calendar">Дни рождения</button>' : ""}
         ${canSend ? '<button type="button" data-view="editor">Поздравления</button>' : ""}
         <button type="button" data-view="auto">Автоначисление</button>
         ${canSend ? '<button type="button" data-view="history">История</button>' : ""}
       </div>
+      <section data-panel="calendar" hidden></section>
       <section data-panel="auto" hidden>
         <form class="mg-card mg-auto">
-          <h2>Подарок в день рождения</h2>
-          <p>Один раз в год по московскому времени. Поздравительное письмо можно отправить отдельно во вкладке «Поздравления».</p>
+          <h2>Поздравления по расписанию</h2>
+          <p>Сервер проверяет даты каждую минуту по московскому времени. На каждый день рождения выдаётся один подарок.</p>
           <label class="mg-check"><input type="checkbox" name="enabled" ${auto.birthdayBonusEnabled?"checked":""}>Начислять баллы автоматически</label>
+          ${canSend ? `<label class="mg-check"><input type="checkbox" name="sendMail" ${auto.birthdayMailEnabled?"checked":""}>Отправлять письмо вместе с подарком</label>
+          <p>Используется сохранённый шаблон из вкладки «Поздравления». ${data.mail?"Клиенты без e-mail получат только баллы.":"Resend не настроен. Пока начисляются только баллы."}</p>
+          <div class="mg-pair">
+            <label>Когда поздравлять<select name="timing">
+              <option value="birthday">В день рождения</option>
+              <option value="early" ${auto.birthdayLeadDays?"selected":""}>Заранее</option>
+            </select></label>
+            <label class="mg-lead" ${auto.birthdayLeadDays?"":"hidden"}>За сколько дней<input name="lead" type="number" min="1" max="365" required value="${auto.birthdayLeadDays||3}" ${auto.birthdayLeadDays?"":"disabled"}></label>
+          </div>` : ""} 
           <div class="mg-pair">
             <label>Баллы<input name="points" type="number" min="0" max="1000000" required value="${auto.birthdayBonusPoints}"></label>
             <label>Срок в днях<input name="days" type="number" min="1" max="3650" required value="${auto.birthdayBonusDays}"></label>
           </div>
-          <p>Срок применяется к новым подаркам. После его окончания сгорает только неизрасходованный остаток.</p>
+          <p>Срок начинается в момент начисления. Неизрасходованные баллы сгорят по его окончании.</p>
+          <p class="mg-warning" hidden>При таком сроке баллы могут сгореть до конца дня рождения.</p>
           <button class="mg-main">Сохранить настройки</button><output role="status"></output>
         </form>
         <div class="mg-card"><h2>Ближайшие дни рождения</h2>
-          <div class="mg-list">${auto.birthdays.map(u => `<div class="mg-person"><span>${esc(u.name)}<small>${esc(u.email || "Без e-mail")}</small></span><b>${u.daysUntil ? u.nextDate.split("-").reverse().join(".") : "Сегодня"}</b></div>`).join("") || "Пока нет дат рождения"}</div>
+          <p>Сегодня и следующие ${auto.horizon} дн. по Москве</p>
+          <div class="mg-list">${auto.birthdays.map(u => `<div class="mg-person"><span>${esc(u.name)}<small>${esc(u.email || "Без e-mail")}</small></span><b>${u.daysUntil ? u.nextDate.split("-").reverse().join(".") + " · через " + u.daysUntil + " дн." : "Сегодня"}</b></div>`).join("") || "В этом периоде нет дней рождения"}</div>
         </div>
       </section>
       <section data-panel="editor" hidden></section>
       <section data-panel="history" hidden><div class="mg-card"><div class="mg-line"><h2>Последние подарки</h2><button type="button" class="mg-refresh">Обновить</button></div><div class="mg-logs"></div></div></section>`;
+    function calendar() {
+      const host = get('[data-panel="calendar"]');
+      const day = 86400000;
+      const today = Date.parse(data.date);
+      const short = new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"long",timeZone:"UTC"});
+      const monthName = new Intl.DateTimeFormat("ru-RU",{month:"long",timeZone:"UTC"});
+      const title = value => value[0].toUpperCase()+value.slice(1);
+      const byDate = new Map();
+      for (const person of data.recipients) {
+        if (!person.birthDate) continue;
+        const key = person.birthDate.slice(5);
+        if (!byDate.has(key)) byDate.set(key,[]);
+        byDate.get(key).push(person);
+      }
+      function people(stamp) {
+        const d = new Date(stamp);
+        const key = d.toISOString().slice(5,10);
+        const list = byDate.get(key) || [];
+        if (key === "03-01" && new Date(stamp-day).getUTCDate() === 28)
+          return list.concat(byDate.get("02-29") || []);
+        return list;
+      }
+      function countFrom(start, days) {
+        let n=0;
+        for(let i=0;i<days;i++) n+=people(start+i*day).length;
+        return n;
+      }
+      function word(n) {
+        if (n%100>=11 && n%100<=14) return "именинников";
+        return n%10===1?"именинник":[2,3,4].includes(n%10)?"именинника":"именинников";
+      }
+      function move(stamp, delta) {
+        const d=new Date(stamp);
+        return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+delta,1);
+      }
+      let month=move(today,0), selected=today;
+      function render() {
+        const next=move(month,1), first=month-((new Date(month).getUTCDay()+6)%7)*day;
+        const days=(next-month)/day;
+        const count=countFrom(month,days);
+        const rows=Array.from({length:42},(_,i)=>{
+          const stamp=first+i*day, n=people(stamp).length;
+          const tone=n===0?0:n<=2?1:n<=4?2:n<=7?3:4;
+          const fullDate=short.format(stamp);
+          return `<button type="button" data-stamp="${stamp}" class="mg-day mg-tone-${tone}${stamp<month||stamp>=next?" mg-out":""}" aria-pressed="${selected===stamp}" ${stamp===today?'aria-current="date"':""} aria-label="${fullDate}, ${n} ${word(n)}">
+            <span>${new Date(stamp).getUTCDate()}</span>
+            <strong>${n || "–"}</strong><small>${n ? word(n) : ""}</small>
+          </button>`;
+        }).join("");
+        const list=people(selected);
+        const schedule= !auto.birthdayBonusEnabled || !auto.birthdayBonusPoints ? "Выключено" :
+          (auto.birthdayMailEnabled && data.mail?"Письмо и баллы":"Только баллы") +
+          (auto.birthdayLeadDays?" за "+auto.birthdayLeadDays+" дн.":" в день рождения");
+        host.innerHTML=`
+          <div class="mg-card mg-calendar">
+            <h2>Дни рождения</h2>
+            <div class="mg-line">
+              <div class="mg-month"><button type="button" data-move="-1" aria-label="Предыдущий месяц">‹</button>
+                <strong aria-live="polite">${title(monthName.format(month))} ${new Date(month).getUTCFullYear()}</strong>
+                <button type="button" data-move="1" aria-label="Следующий месяц">›</button>
+                <button type="button" class="mg-back-today">Сегодня</button></div>
+              <div class="mg-density">Именинников
+                <span class="mg-tone-1">1–2</span><span class="mg-tone-2">3–4</span><span class="mg-tone-3">5–7</span><span class="mg-tone-4">8+</span>
+              </div>
+            </div>
+            <div class="mg-facts">
+              <div>Сегодня, ${short.format(today)}<b>${people(today).length}</b></div>
+              <div>Ближайшие 7 дней<b>${countFrom(today,7)}</b></div>
+              <div>Всего за месяц<b>${count}</b></div>
+              <button type="button" class="mg-status"><i class="${auto.birthdayBonusEnabled && auto.birthdayBonusPoints?"mg-on":""}"></i><span>Автопоздравление<small>${schedule}</small></span></button>
+            </div>
+            <div class="mg-grid-week">
+              ${["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map((x,i)=>`<div><span>${["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье"][i]}</span><b>${x}</b></div>`).join("")}
+              ${rows}
+            </div>
+          </div>
+          <div class="mg-card">
+            <h2>${short.format(selected)} · ${list.length} ${word(list.length)}</h2>
+            <div class="mg-list">${list.map(u=>`<div class="mg-person"><span>${esc(u.name)}<small>${esc(u.email || u.phone || "Без контактов")}</small></span>${selected===today ? esc(u.sent?"Уже поздравили":u.gift?"Подарок начислен":""):""}</div>`).join("") || "<p>В этот день именинников нет.</p>"}</div>
+            ${selected===today && list.some(u=>!u.sent)?'<div><button type="button" class="mg-choose-today">Выбрать сегодняшних именинников</button></div>':""}
+          </div>
+          <div class="mg-card"><h2>Ближайшие дни рождения</h2>
+            <p>Сегодня и следующие 30 дней по Москве</p>
+            <div class="mg-list">${auto.birthdays.map(u=>`<div class="mg-person"><span>${esc(u.name)}<small>${esc(u.email || "Без e-mail")}</small></span><b>${u.daysUntil ? short.format(Date.parse(u.nextDate))+" · через "+u.daysUntil+" дн." : "Сегодня"}</b></div>`).join("") || "<p>В этом периоде нет дней рождения.</p>"}</div>
+          </div>`;
+      }
+      host.onclick=e=>{
+        const target=e.target.closest("button");
+        if (!target) return;
+        if (target.matches(".mg-status")) return show("auto");
+        if (target.matches(".mg-choose-today")) { show("editor"); get(".mg-today").click(); return; }
+        if (target.dataset.move) {
+          month=move(month, Number(target.dataset.move));
+          selected=month===move(today,0) ? today : month;
+        } else if (target.dataset.stamp) {
+          selected=Number(target.dataset.stamp);
+        } else if (target.matches(".mg-back-today")) {
+          month=move(today,0);selected=today;
+        } else return;
+        render();
+        if (target.dataset.stamp) host.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+      };
+      return render;
+    }
+    const drawCalendar=canSend ? calendar() : null;
     function show(name) {
+      if (name === "calendar") drawCalendar();
       root.querySelectorAll("[data-panel]").forEach(el => el.hidden = el.dataset.panel !== name);
       root.querySelectorAll("[data-view]").forEach(el => el.setAttribute("aria-pressed", String(el.dataset.view === name)));
       if (name === "history") get(".mg-refresh").click();
     }
     root.querySelectorAll("[data-view]").forEach(el => el.onclick = () => show(el.dataset.view));
-    show(canSend ? "editor" : "auto");
+    show(canSend ? "calendar" : "auto");
+    if (canSend) {
+      const autoForm = get(".mg-auto");
+      const syncTiming = () => {
+        const f = autoForm.elements;
+        const early = f.timing.value === "early";
+        get(".mg-lead").hidden = !early;
+        f.lead.disabled = !early;
+        f.sendMail.disabled = !f.enabled.checked;
+        get(".mg-warning").hidden = !early || +f.days.value > +f.lead.value;
+      };
+      autoForm.oninput = syncTiming;
+      autoForm.onchange = syncTiming;
+      syncTiming();
+    }
     get(".mg-auto").onsubmit = async e => {
       e.preventDefault();
       const f = e.target, button = f.querySelector("button"), note = f.querySelector("output");
@@ -55,10 +188,17 @@ window.mountGreetings = async function mountGreetings(root, call, automation, ca
       try {
         const updated = await call("birthday-settings", {
           birthdayBonusEnabled:f.elements.enabled.checked, birthdayBonusPoints:+f.elements.points.value,
-          birthdayBonusDays:+f.elements.days.value
+          birthdayBonusDays:+f.elements.days.value,
+          ...(canSend ? {
+            birthdayLeadDays:f.elements.timing.value==="early" ? +f.elements.lead.value : 0,
+            birthdayMailEnabled:f.elements.enabled.checked && f.elements.sendMail.checked
+          } : {})
         }, auto.revision);
         Object.assign(auto, updated);
-        note.textContent = "Настройки сохранены.";
+        note.textContent = updated.birthdayBonusEnabled ?
+          "Сохранено. " + (updated.birthdayMailEnabled && data?.mail ? "Письмо и баллы" : "Только баллы") +
+          (updated.birthdayLeadDays ? " за " + updated.birthdayLeadDays + " дн. до дня рождения." : " в день рождения.") :
+          "Автоматические поздравления выключены.";
       } catch (err) { note.textContent = err.message; }
       finally { button.disabled = false; }
     };

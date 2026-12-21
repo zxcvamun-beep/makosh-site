@@ -19,6 +19,7 @@ const panelFiles = {
   "/style.css": "text/css",
   "/greetings.css": "text/css",
   "/greetings.js": "text/javascript",
+  "/rewards.js": "text/javascript",
   "/icons.svg": "image/svg+xml",
   "/config.js": "text/javascript",
 };
@@ -287,23 +288,6 @@ async function writeOrders(orders) {
   await state.write("orders", orders);
 }
 
-function pointsEligibleItem(item) {
-  return !/напит|drink|вода|сок|лимонад|кофе|чай/i.test(`${item?.cat || ""} ${item?.name || ""}`);
-}
-
-function calculateOrderPoints(items, cashbackPercent = 0) {
-  const eligible = Array.isArray(items)
-    ? items.reduce((sum, item) => {
-        const price = Number(item?.price) || 0;
-        const qty = Number(item?.qty) || 0;
-        return sum + (pointsEligibleItem(item) ? price * qty : 0);
-      }, 0)
-    : 0;
-  // Кешбек начисляется процентом текущего сертификата за подходящую еду.
-  const rate = Math.max(0, Math.min(100, Number(cashbackPercent) || 0));
-  return Math.max(0, Math.floor((eligible * rate) / 100));
-}
-
 function findOrderOwner(order, users) {
   return users.find((u) => order.userId && String(u.id) === String(order.userId)) ||
     users.find((u) => order.userEmail && u.email && String(u.email).toLowerCase() === String(order.userEmail).toLowerCase()) ||
@@ -415,8 +399,6 @@ async function verifyPassword(password, user) {
 }
 
 function publicUser(u) {
-  // Проценты бонусной программы всегда берём из текущего сертификата,
-  // чтобы профиль, корзина и сервер оформления заказа использовали одну ставку.
   const loyalty = state ? loyaltyForUser(u, readOrders()) : null;
   const currentCertificate = loyalty?.currentId
     ? loyalty.certificates.find((certificate) => String(certificate.id) === String(loyalty.currentId))
@@ -431,8 +413,8 @@ function publicUser(u) {
     expiringGifts: gifts.active(u).map(g => ({ points:g.left, expires:g.expires })),
     certificateId: loyalty?.currentId || u.certificateId || null,
     certificateName: currentCertificate?.name || null,
-    cashbackPercent: Number(currentCertificate?.discountPercent) || 0,
-    redemptionPercent: Number(currentCertificate?.redemptionPercent) || 0,
+    ...state.read("rewardRates"),
+    redemptionPercent: Number(currentCertificate?.redemptionPercent ?? 7),
     role: u.role || "user",
     banned: !!u.banned,
     emailVerified: u.email ? u.emailVerified !== false : null,
@@ -496,6 +478,9 @@ function checkoutOptions(body, content) {
 function orderOptions(order) {
   const pickup = order.deliveryType === "pickup";
   return {
+    discount: Number(order.discount) || 0,
+    discountPercent: Number(order.discountPercent) || 0,
+    cashbackPercent: Number(order.cashbackPercent) || 0,
     deliveryType: pickup ? "pickup" : "delivery",
     address: pickup ? "" : order.address || "",
     pickupAddress: pickup ? order.pickupAddress : null,
@@ -652,6 +637,7 @@ function loyaltyForUser(user, orders) {
     orders: validOrders.length,
     points: Number(user.points) || 0,
   };
+  const rates = state.read("rewardRates");
   const configured = Array.isArray(state?.read("certificates")) ? state.read("certificates") : [];
   let currentIndex = -1;
   const certificates = configured.map((certificate, index) => {
@@ -664,7 +650,7 @@ function loyaltyForUser(user, orders) {
     return {
       id: certificate.id,
       name: certificate.name,
-      discountPercent: Number(certificate.discountPercent) || 0,
+      ...rates,
       redemptionPercent: Number(certificate.redemptionPercent) || 0,
       conditions,
       achieved,
@@ -862,6 +848,7 @@ async function route(req, res, pathname) {
       content,
       siteContent: content,
       mailEnabled: mail.enabled,
+      rewardRates:state.read("rewardRates"),
       ...catalog.versions(),
     });
   }
@@ -936,7 +923,7 @@ async function route(req, res, pathname) {
         }
         fail(404, "Нет такого метода.");
       }
-      if (["staff", "settings", "revoke", "audit", "certificates", "birthday-settings"].includes(route))
+      if (["staff", "settings", "revoke", "audit", "certificates", "birthday-settings", "reward-rates"].includes(route))
         return control.handle(req, res, route);
       if (/^(mail|templates|campaigns|birthday-mail)(\/|$)/.test(route)) return mail.admin(req, res, route);
       if (route.startsWith("ai/")) limit("ai:" + sess.user.id, 15);
@@ -1482,15 +1469,13 @@ async function route(req, res, pathname) {
       const currentCertificate = currentLoyalty.currentId
         ? currentLoyalty.certificates.find((certificate) => String(certificate.id) === String(currentLoyalty.currentId))
         : null;
-      const { normalized, subtotal, total, deliveryFee, payable, redeemedPoints } = catalog.quote(
+      const rates = state.read("rewardRates");
+      const { normalized, subtotal, total, deliveryFee, payable, redeemedPoints, discount, cashback:earnedPoints } = catalog.quote(
         body,
         sess.user,
-        currentCertificate
+        currentCertificate, rates
       );
       const options = checkoutOptions(body, settings.content);
-      const calculatedPoints = calculateOrderPoints(normalized, currentCertificate?.discountPercent);
-      // За заказ со списанием баллов новые баллы не начисляются.
-      const earnedPoints = redeemedPoints > 0 ? 0 : calculatedPoints;
       const users = readUsers().map((u) => ({ ...u }));
       const owner = users.find((u) => String(u.id) === String(sess.user.id));
       const initialPointsDelta = owner && customer(owner) && redeemedPoints > 0 ? -redeemedPoints : 0;
@@ -1514,6 +1499,8 @@ async function route(req, res, pathname) {
         items: normalized,
         itemsLabel: normalized.map((x) => x.name + " × " + x.qty).join(", "),
         subtotal,
+        discount,
+        ...rates,
         total,
         deliveryFee,
         redeemedPoints,
@@ -1738,7 +1725,7 @@ async function route(req, res, pathname) {
     }
     return servePanel(req, res, pathname.slice(6), site);
   }
-  if (pathname === "/greetings.js" || pathname === "/greetings.css") return servePanel(req, res, pathname, site);
+  if (pathname === "/greetings.js" || pathname === "/greetings.css" || pathname === "/rewards.js") return servePanel(req, res, pathname, site);
   // Static
   const relative = pathname === "/" || pathname === "/index.html" ? "site.html" : pathname.replace(/^\/+/, "");
   if (

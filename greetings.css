@@ -41,3 +41,57 @@
   .mg .mg-logs .mg-person { align-items:start; flex-direction:column; gap:5px }
   .mg .mg-tabs button { flex:1 1 auto; padding:9px 7px }
 }
+.mg .mg-auto select { background:#fcfdfb; width:100%; min-height:46px; padding:10px; border:1px solid #d6e0d8; border-radius:9px; color:#162c22; font-size:15px }
+.mg .mg-warning { background:#fff4db; color:#71451a; padding:10px; border-radius:10px }
+.mg [data-panel=calendar] { display:grid; gap:16px }
+.mg .mg-calendar { --blue:#284eaf; --edge:#e1e6f0; --note:#53617a; color:#1e2d48 }
+.mg .mg-calendar h2 { color:#17253e; font-size:23px }
+.mg .mg-month, .mg .mg-density { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+.mg .mg-month strong { width:128px; text-align:center; font-size:15px }
+.mg .mg-month button { color:var(--blue); background:#f0f4ff; border:0; padding:8px 13px }
+.mg .mg-month [data-move] { background:white; font-size:24px; padding:1px 9px }
+.mg .mg-density { font-size:12px; color:var(--note) }
+.mg .mg-density span { border-radius:5px; padding:4px 8px; background:var(--tone) }
+.mg .mg-facts { display:flex; gap:8px; flex-wrap:wrap; align-items:stretch }
+.mg .mg-facts>div { border:1px solid var(--edge); border-radius:10px; padding:10px 16px; font-size:12px; color:#53617a }
+.mg .mg-facts b { display:block; font-size:23px; color:#162849; line-height:1.3 }
+.mg .mg-status { display:flex; align-items:center; gap:10px; margin-left:auto; background:#f5f7ff; text-align:left; color:#19356d; font-weight:600 }
+.mg .mg-status i { border-radius:50%; width:12px; height:12px; background:#8791a0; box-shadow:0 0 0 5px #e6ebf7 }
+.mg .mg-status .mg-on { background:#3263db }
+.mg .mg-status small { font-size:12px; font-weight:400 }
+.mg .mg-grid-week { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:1px; border-radius:10px; overflow:hidden; background:#e2e7f2; border:1px solid #e2e7f2 }
+.mg .mg-grid-week>div { background:#fafbfe; font-size:10px; text-transform:uppercase; font-weight:700; color:#556482; letter-spacing:.03em; padding:10px 6px }
+.mg .mg-grid-week>div b { display:none }
+.mg .mg-tone-0 { --tone:#fff }
+.mg .mg-tone-1 { --tone:#f2f5ff }
+.mg .mg-tone-2 { --tone:#e3eafe }
+.mg .mg-tone-3 { --tone:#cedbff }
+.mg .mg-tone-4 { --tone:#b4c6ff }
+.mg .mg-day { background:var(--tone); display:grid; align-content:start; justify-items:start; border-radius:0; border:0; padding:7px 10px; height:83px; width:100%; color:#1c3c82; gap:0; text-align:left }
+.mg .mg-day span { display:grid; place-items:center; font-size:12px; width:23px; height:23px; border-radius:50%; color:#52637d }
+.mg .mg-day[aria-current=date] span { background:#2255d2; color:white }
+.mg .mg-day[aria-pressed=true], .mg .mg-day:focus-visible { box-shadow:inset 0 0 0 2px #3861cb }
+.mg .mg-day:enabled:hover { background:#dae5ff }
+.mg .mg-day strong { font-size:19px; line-height:1.25; padding-left:4px; margin-top:4px }
+.mg .mg-day small { font-size:11px; font-weight:400; padding-left:4px; color:#344769 }
+.mg .mg-day.mg-out { opacity:.62 }
+@media(max-width:1120px) {
+  .mg .mg-grid-week>div b { display:inline }
+  .mg .mg-grid-week>div span, .mg .mg-day small { display:none }
+  .mg .mg-day { height:64px; padding:5px 3px; justify-items:center }
+  .mg .mg-day strong { font-size:16px; padding:0 }
+  .mg .mg-grid-week>div { text-align:center }
+  .mg .mg-status { margin-left:0 }
+}
+@media(max-width:620px) {
+  .mg .mg-facts>div { flex:1; padding:7px; font-size:11px }
+  .mg .mg-facts b { font-size:18px }
+  .mg .mg-status { width:100%; justify-content:flex-start }
+  .mg .mg-month strong { width:auto; font-size:14px }
+  .mg .mg-month { gap:3px }
+  .mg .mg-month button { padding:7px }
+  .mg .mg-density { gap:4px }
+  .mg .mg-density span { padding:3px 5px }
+  .mg .mg-card.mg-calendar { padding:10px }
+  .mg .mg-day { height:57px; padding:3px 0 }
+}
