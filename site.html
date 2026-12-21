@@ -753,7 +753,7 @@ body.auth-open{overflow:hidden}
 </div>
 
 <section class="promo" id="loyalty"><div class="wrap promo-grid"><img src="assets/story.jpg" alt="Горячие блюда кафе Макошь"/><div class="promo-copy"><div class="eyebrow">Бонусная программа</div><h2>Условия бонусной<br><span style="color:var(--gold2)">программы</span></h2><p>Скидка действует на блюда. Кешбэк начисляется баллами после завершения заказа, если вы не списывали баллы. Напитки и доставка не участвуют.</p><a class="btn" href="https://imakosh.uds.app/" target="_blank" rel="noopener">Перейти в UDS →</a></div></div></section>
-<section class="map-section"><div class="wrap map-grid"><div><div class="eyebrow">Ждём вас в гости</div><h2>Как нас найти</h2><p>Кафе «Макошь» находится в Зернограде на улице Карла Маркса, 21. На карте можно приблизить район и посмотреть, как добраться.</p><div class="map-address"><strong>Макошь · кафе</strong><div data-map-contact="contactAddress">г. Зерноград, ул. Карла Маркса, 21</div><div><a data-map-contact="contactPhone" href="tel:+79996948388">+7 (999) 694-83-88</a></div><div data-map-contact="contactHours">Ежедневно · 10:00–22:00</div></div><a class="btn" href="https://www.openstreetmap.org/?mlat=46.847891&amp;mlon=40.312062#map=17/46.847891/40.312062" target="_blank" rel="noopener">Открыть карту отдельно ↗</a></div><div class="map-preview"><div id="makoshMap" role="application" aria-label="Карта расположения кафе Макошь"></div></div></div></section>
+<section class="map-section"><div class="wrap map-grid"><div><div class="eyebrow">Ждём вас в гости</div><h2>Как нас найти</h2><p>Кафе «Макошь» находится в Зернограде на улице Карла Маркса, 21. На карте можно приблизить район и посмотреть, как добраться.</p><div class="map-address"><strong>Макошь · кафе</strong><br><span data-map-contact="contactAddress">г. Зерноград, ул. Карла Маркса, 21</span><br><a data-map-contact="contactPhone" href="tel:+79996948388">+7 (999) 694-83-88</a><br><span data-map-contact="contactHours">Ежедневно · 10:00–22:00</span></div><a class="btn" href="https://www.openstreetmap.org/?mlat=46.847891&amp;mlon=40.312062#map=17/46.847891/40.312062" target="_blank" rel="noopener">Открыть карту отдельно ↗</a></div><div class="map-preview"><div id="makoshMap" role="application" aria-label="Карта расположения кафе Макошь"></div></div></div></section>
 
 </section>
 
@@ -1646,15 +1646,26 @@ async function applyCmsContent(){
     text(".promo-copy p",c.loyaltyDescription);
     $("pickupAddress").textContent = c.contactAddress || "г. Зерноград, ул. Карла Маркса, 21";
     $("pickupHours").textContent = c.contactHours || "";
+    // Пустые настройки не должны стирать контакты, указанные в разметке.
     document.querySelectorAll(".map-address [data-map-contact]").forEach(node=>{
-      const value=c[node.dataset.mapContact];
-      if(typeof value==="string")node.textContent=value;
+      const key=node.dataset.mapContact;
+      const value=typeof c[key]==="string" ? c[key].trim() : "";
+      node.dataset.originalText ??= node.textContent;
+      if(key==="contactPhone"){
+        node.dataset.originalHref ??= node.getAttribute("href");
+        const number=value.replace(/[^+\d]/g,"");
+        const valid=/^\+?\d+$/.test(number);
+        node.textContent=valid ? value : node.dataset.originalText;
+        node.href=valid ? "tel:"+number : node.dataset.originalHref;
+      }else{
+        node.textContent=value || node.dataset.originalText;
+      }
     });
     const footerContact=document.querySelector("footer .footer-note");
     if(footerContact)footerContact.textContent=[c.contactAddress,c.contactHours,c.contactPhone].filter(Boolean).join(" · ");
     document.querySelectorAll("#bookingForm .hint").forEach(n=>{if(c.bookingHint)n.textContent=c.bookingHint});
     const phone=(c.contactPhone||"").replace(/[^+\d]/g,"");
-    document.querySelectorAll('a[href^="tel:"]').forEach(a=>{if(phone)a.href="tel:"+phone;if(c.contactPhone)a.textContent=c.contactPhone});
+    document.querySelectorAll('a[href^="tel:"]:not([data-map-contact])').forEach(a=>{if(phone)a.href="tel:"+phone;if(c.contactPhone)a.textContent=c.contactPhone});
     await Promise.all([updateImage(".hero-visual img",c.heroImage),updateImage(".promo-grid img",c.loyaltyImage)]);
   }catch(_){/* сайт продолжает работать со встроенными значениями */}
   finally{document.documentElement.classList.add("cms-ready")}
