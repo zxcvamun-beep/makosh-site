@@ -36,6 +36,7 @@ module.exports = async function catalog({
   readUsers,
   readMenu,
   readNews,
+  reviewsFile,
   send,
 }) {
   const file = (key) => path.join(dataDir, key + ".json");
@@ -61,10 +62,14 @@ module.exports = async function catalog({
   }));
   let categories = stored?.slice() || [],
     news = readNews(),
+    reviews = db
+      ? ((await db.query("SELECT content FROM makosh_site_content WHERE content_key='reviews'")).rows[0]?.content || readJson(reviewsFile, []))
+      : readJson(reviewsFile, []),
     view,
     feed,
     menuRev,
-    newsRev;
+    newsRev,
+    reviewsRev;
   function refresh() {
     categories = categories.slice().sort(bySort);
     const rank = new Map(categories.map((c, i) => [c.name, i]));
@@ -74,6 +79,8 @@ module.exports = async function catalog({
     feed = news.filter((n) => n.published !== false);
     menuRev = revision([menu, categories]);
     newsRev = revision(news);
+    reviews = Array.isArray(reviews) ? reviews.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))) : [];
+    reviewsRev = revision(reviews);
   }
   async function commit(changes, notice) {
     const recipients =
@@ -159,6 +166,7 @@ module.exports = async function catalog({
         title: field(b.title, 160, true),
         body: field(b.body, 4000, true),
         image: b.image === undefined ? old?.image || null : photo(b.image),
+        mobileImage: b.mobileImage === undefined ? old?.mobileImage || null : (b.mobileImage ? photo(b.mobileImage) : null),
         published,
         author: old?.author || req.actor.name,
         createdAt: first ? now() : old?.createdAt || now(),
@@ -270,11 +278,28 @@ module.exports = async function catalog({
       changed();
     return { normalized, subtotal, total, eligible, deliveryFee, payable, redeemedPoints, redemptionPercent };
   }
+  function publicReviews() {
+    return reviews.filter((item) => item.published !== false).map(({ id, name, rating, body, createdAt }) => ({ id, name, rating, body, createdAt }));
+  }
+  async function submitReview(body) {
+    const name = field(body?.name, 80, true);
+    const text = field(body?.body, 1200, true);
+    const rating = integer(body?.rating ?? 5);
+    if (rating < 1 || rating > 5) fail(400, "Оценка должна быть от 1 до 5.");
+    const item = { id: id(), name, rating, body: text, createdAt: now(), published: true };
+    reviews = [item, ...reviews].slice(0, 500);
+    if (db) await db.query("INSERT INTO makosh_site_content(content_key,content) VALUES('reviews',$1::jsonb) ON CONFLICT(content_key) DO UPDATE SET content=EXCLUDED.content,updated_at=NOW()", [JSON.stringify(reviews)]);
+    writeJson(reviewsFile, reviews);
+    reviewsRev = revision(reviews);
+    return item;
+  }
   return {
     handle,
     quote,
     publicMenu: () => view,
     publicNews: () => feed,
-    versions: () => ({ menuRev, newsRev }),
+    publicReviews,
+    submitReview,
+    versions: () => ({ menuRev, newsRev, reviewsRev }),
   };
 };

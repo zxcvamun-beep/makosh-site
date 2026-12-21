@@ -6,6 +6,7 @@ const { fail } = require("./common");
 module.exports = async function createState({ db, dataDir, readJson, writeJson }) {
   const defaults = {
     orders: [],
+    bookings: [],
     birthdayRewards: [],
     certificates: [
       {

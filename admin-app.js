@@ -104,6 +104,7 @@ const pages = [
   ["adminOperations", "Операции", "History"],
   ["adminClients", "Клиенты", "Users", "operator", "Работа с гостями"],
   ["adminOrders", "Заказы", "ClipboardList", "operator"],
+  ["adminBookings", "Бронирование", "CalendarDays", "admin", "Работа с гостями"],
   ["support", "Сообщения", "MessagesSquare", "operator"],
   ["adminProducts", "Товары и услуги", "UtensilsCrossed", "editor", "Контент"],
   ["adminNews", "Новости", "Newspaper", "editor"],
@@ -573,6 +574,7 @@ function route() {
 }
 const endpoints = {
   adminOrders: "orders",
+  adminBookings: "bookings",
   adminStatistics: "orders",
   adminOperations: "orders",
   adminCertificates: "certificates",
@@ -656,6 +658,7 @@ function paint() {
     adminUser: userProfile,
     adminStatistics: statistics,
     adminOrders: orders,
+    adminBookings: bookings,
     adminProducts: products,
     adminNews: news,
     adminClients: clients,
@@ -1020,6 +1023,14 @@ function statistics() {
     )
   );
 }
+const bookingStatuses = { new: "Новая", confirmed: "Подтверждена", cancelled: "Отменена", completed: "Завершена" };
+function bookings() {
+  const items = Array.isArray(state.items) ? state.items : [];
+  return stack(
+    row(filters("Имя, телефон или дата", { "": "Все заявки", new: "Новые", confirmed: "Подтверждённые", cancelled: "Отменённые", completed: "Завершённые" }), "spread"),
+    card(items.length ? items.map((item) => filtered(item.status || "new", row(info(item.name, `${item.date} · ${item.time} · гостей: ${item.guests}`) + info(item.phone, item.occasion || "Обычный визит") + pill(bookingStatuses[item.status] || item.status, item.status !== "cancelled") + btn("booking", "Открыть заявку", "CalendarDays", item.id)))).join("") + noMatch : empty("Заявок на бронирование пока нет", "CalendarDays"))
+  );
+}
 function products() {
   const menu = tab === "menu",
     list = menu ? state.items : state.categories;
@@ -1086,7 +1097,7 @@ actions.drop = (_, b) => b.closest(".modifier").remove();
 actions.extra = () => $("#modifiers").insertAdjacentHTML("beforeend", modifier());
 function photo(value, kind = "menu") {
   const guidance = kind === "news"
-    ? "Рекомендуемый размер 1200×675 px · соотношение 16:9. Изображение заполняет карточку новости."
+    ? "Для ПК рекомендуемый размер 1200×675 px (16:9). После загрузки сайт автоматически создаст оптимизированную мобильную версию 720×405 px."
     : "Рекомендуем фото 800×800 пикселей. Загрузите один файл. Для телефона сайт автоматически подготовит уменьшенное фото, на компьютере покажет полную версию.";
   return stack(
     row(
@@ -1129,7 +1140,49 @@ async function optimizedImageData(file) {
     return read(file);
   }
 }
-async function picture(d, old) {
+async function responsiveNewsImages(file) {
+  if (!file || !file.size) return { image: "", mobileImage: "" };
+  if (!file.type.startsWith("image/")) throw Error("Выберите файл изображения.");
+  if (file.size > 4194304) throw Error("Максимальный размер файла — 4 МБ.");
+  const read = (source) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(Error("Не удалось прочитать изображение."));
+    reader.readAsDataURL(source);
+  });
+  if (typeof createImageBitmap !== "function" || file.type === "image/gif") {
+    const source = await read(file);
+    return { image: source, mobileImage: source };
+  }
+  let bitmap;
+  try { bitmap = await createImageBitmap(file); } catch (_) {
+    const source = await read(file);
+    return { image: source, mobileImage: source };
+  }
+  const make = (width, height) => new Promise((resolve) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width; canvas.height = height;
+    const context = canvas.getContext("2d");
+    const scale = Math.max(width / bitmap.width, height / bitmap.height);
+    const drawWidth = bitmap.width * scale, drawHeight = bitmap.height * scale;
+    context.drawImage(bitmap, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+    canvas.toBlob((blob) => resolve(blob), "image/webp", .84);
+  });
+  try {
+    const [desktop, mobile] = await Promise.all([make(1200, 675), make(720, 405)]);
+    bitmap.close?.();
+    return { image: await read(desktop || file), mobileImage: await read(mobile || file) };
+  } catch (_) {
+    bitmap.close?.();
+    const source = await read(file);
+    return { image: source, mobileImage: source };
+  }
+}
+async function picture(d, old, kind = "menu", oldMobile = "") {
+  if (kind === "news") {
+    if (d.file?.size) return responsiveNewsImages(d.file);
+    return { image: d.remove ? "" : d.url || old || "", mobileImage: oldMobile || "" };
+  }
   if (d.file?.size) return optimizedImageData(d.file);
   return d.remove ? "" : d.url || old || "";
 }
@@ -1219,12 +1272,14 @@ actions.news = (id) => {
       '<div id="review" hidden></div>' +
       photo(x.image, "news") +
       checkbox("published", "Опубликовать на сайте", x.published ?? Boolean(id)),
-    async (d) =>
-      mutate(
+    async (d) => {
+      const images = await picture(d, x.image, "news", x.mobileImage);
+      return mutate(
         "news",
-        { id, title: d.title, body: d.body, image: await picture(d, x.image), published: !!d.published },
+        { id, title: d.title, body: d.body, image: images.image, mobileImage: images.mobileImage, published: !!d.published },
         state.revision
-      )
+      );
+    }
   );
 };
 async function ai(isNews) {
@@ -1288,6 +1343,22 @@ function operations() {
     "<small>Показаны все заказы за выбранный период.</small>"
   );
 }
+actions.booking = (id) => {
+  const item = find(Array.isArray(state.items) ? state.items : [], id);
+  if (!item) return toast("Заявка на бронирование не найдена");
+  const profile = item.profile;
+  const profileBody = profile
+    ? `<section class="order-detail-section"><h3>Карточка клиента</h3><div class="order-detail-client"><span class="order-detail-avatar">${esc((profile.name || item.name || "Г").slice(0, 1).toUpperCase())}</span><div><b>${esc(profile.name || item.name)}</b><p class="meta">${esc(profile.phone || profile.email || item.phone || "Контакты не указаны")}</p><p class="meta">Баллы: ${esc(profile.points ?? 0)}</p></div></div>${btn("client", "Открыть профиль клиента", "UserRound", profile.id)}</section>`
+    : `<section class="order-detail-section"><h3>Карточка гостя</h3><p class="order-detail-name">${esc(item.name)}</p><p class="meta">${esc(item.phone)}${item.email ? " · " + esc(item.email) : ""}</p></section>`;
+  const body = `<div class="order-detail"><div class="order-detail-status"><span>Заявка № ${esc(String(item.id).slice(0, 8))}</span><b>${esc(bookingStatuses[item.status] || item.status)}</b></div><section class="order-detail-section"><h3>Бронирование</h3><div class="order-detail-row"><span>Дата и время</span><b>${esc(item.date)} · ${esc(item.time)}</b></div><div class="order-detail-row"><span>Количество гостей</span><b>${esc(item.guests)}</b></div><div class="order-detail-row"><span>Повод</span><b>${esc(item.occasion || "Обычный визит")}</b></div>${item.comment ? `<p class="meta">${esc(item.comment)}</p>` : ""}</section>${profileBody}<section class="order-detail-section"><p class="meta">Создано ${esc(date(item.createdAt))}</p></section></div>`;
+  popup("Заявка на бронирование", body + select("status", "Статус заявки", bookingStatuses, item.status), async (d) => {
+    await api("admin/bookings/status", { id: item.id, status: d.status, expectedStatus: item.status });
+    modal.close();
+    toast("Статус заявки обновлён");
+    await load();
+  });
+};
+
 actions.order = (id) => {
   const source = page === "adminDashboard" || page === "adminOrders" || page === "adminOperations"
     ? state.orders.orders

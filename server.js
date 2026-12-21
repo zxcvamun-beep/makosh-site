@@ -183,6 +183,7 @@ const dataDir = process.env.DATA_DIR || path.join(root, "data");
 const usersFile = path.join(dataDir, "users.json");
 const menuFile = path.join(dataDir, "menu.json");
 const newsFile = path.join(dataDir, "news.json");
+const reviewsFile = path.join(dataDir, "reviews.json");
 const sessionsFile = path.join(dataDir, "sessions.json");
 
 const menuSeedFile = path.join(root, "menu_seed.json");
@@ -785,9 +786,10 @@ async function initialize() {
   );
   if (Object.keys(active).length !== Object.keys(sessions).length) await writeSessions(active);
   if (!fs.existsSync(newsFile)) writeJson(newsFile, readNews());
+  if (!fs.existsSync(reviewsFile)) writeJson(reviewsFile, []);
   state = await require("./state")({ db, dataDir, readJson, writeJson });
   const shared = { state, db, dataDir, readJson, writeJson, readUsers, readOrders, send };
-  catalog = await require("./catalog")({ ...shared, readMenu, readNews });
+  catalog = await require("./catalog")({ ...shared, readMenu, readNews, reviewsFile });
   mail = require("./mail")({ ...shared, origin: site });
   control = require("./control").create({
     ...shared,
@@ -910,6 +912,32 @@ async function route(req, res, pathname) {
             (route === "conversations" && method === "GET")));
       if (!allowed) fail(403, "Недостаточно прав.");
       if (content) return catalog.handle(req, res, content[1], content[2]);
+      if (route === "bookings" || route === "bookings/status") {
+        if (sess.user.role !== "admin") fail(403, "Недостаточно прав.");
+        const bookings = state.read("bookings");
+        if (route === "bookings" && method === "GET") {
+          const users = readUsers();
+          const items = bookings.slice().sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))).map((booking) => {
+            const user = booking.userId ? users.find((item) => String(item.id) === String(booking.userId)) : null;
+            return { ...booking, profile: user ? publicUser(user) : null };
+          });
+          return send(res, 200, { items });
+        }
+        if (route === "bookings/status" && method === "POST") {
+          const id = String(req.body?.id || "");
+          const status = String(req.body?.status || "");
+          if (!id || !["new", "confirmed", "cancelled", "completed"].includes(status)) fail(400, "Укажите корректный статус заявки.");
+          const item = bookings.find((booking) => String(booking.id) === id);
+          if (!item) fail(404, "Заявка на бронирование не найдена.");
+          if (req.body.expectedStatus !== undefined && String(req.body.expectedStatus) !== String(item.status))
+            fail(409, "Заявка уже изменена. Обновите список.");
+          item.status = status;
+          item.updatedAt = new Date().toISOString();
+          await state.write("bookings", bookings);
+          return send(res, 200, { item });
+        }
+        fail(404, "Нет такого метода.");
+      }
       if (["staff", "settings", "revoke", "audit", "certificates", "birthday-settings"].includes(route))
         return control.handle(req, res, route);
       if (/^(mail|templates|campaigns|birthday-mail)(\/|$)/.test(route)) return mail.admin(req, res, route);
@@ -933,6 +961,44 @@ async function route(req, res, pathname) {
   if (req.method === "GET" && pathname === "/api/news") {
     const news = catalog.publicNews();
     return send(res, 200, { items: news });
+  }
+
+  // Public reviews
+  if (req.method === "GET" && pathname === "/api/reviews") {
+    return send(res, 200, { items: catalog.publicReviews() });
+  }
+  if (req.method === "POST" && pathname === "/api/reviews") {
+    const ip = process.env.TRUST_PROXY === "1" ? req.headers["x-forwarded-for"]?.split(",").pop().trim() : null;
+    limit("review:" + (ip || req.socket.remoteAddress), 5);
+    const item = await catalog.submitReview(req.body || {});
+    return send(res, 201, { item });
+  }
+
+  // Public table bookings
+  if (req.method === "POST" && pathname === "/api/bookings") {
+    const ip = process.env.TRUST_PROXY === "1" ? req.headers["x-forwarded-for"]?.split(",").pop().trim() : null;
+    limit("booking:" + (ip || req.socket.remoteAddress), 10);
+    const body = req.body || {};
+    const session = getSessionUser(req);
+    const actor = session?.user || null;
+    const name = String(body.name || actor?.name || "").trim();
+    const phone = String(body.phone || actor?.phone || "").trim();
+    const date = String(body.date || "").trim();
+    const time = String(body.time || "").trim();
+    const guests = Number(body.guests);
+    const occasion = String(body.occasion || "Обычный визит").trim();
+    const comment = String(body.comment || "").trim();
+    if (name.length < 2 || name.length > 100) fail(400, "Укажите имя от 2 до 100 символов.");
+    if (phone.length < 5 || phone.length > 40) fail(400, "Укажите корректный телефон.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(date + "T00:00:00").getTime()) || date < new Date().toISOString().slice(0, 10)) fail(400, "Выберите будущую дату.");
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) fail(400, "Укажите корректное время.");
+    if (!Number.isInteger(guests) || guests < 1 || guests > 30) fail(400, "Количество гостей должно быть от 1 до 30.");
+    if (occasion.length > 100 || comment.length > 1000) fail(400, "Проверьте длину полей заявки.");
+    const bookings = state.read("bookings");
+    const item = { id: crypto.randomUUID(), userId: actor?.role === "user" ? actor.id : null, name, phone, email: actor?.email || null, date, time, guests, occasion, comment, status: "new", createdAt: new Date().toISOString() };
+    bookings.push(item);
+    await state.write("bookings", bookings);
+    return send(res, 201, { item: { id: item.id, status: item.status } });
   }
 
   // Auth: register / login
