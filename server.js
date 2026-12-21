@@ -316,6 +316,45 @@ function syncOrderPoints(order, users) {
   return { owner, delta };
 }
 
+let birthdayBonusRun = Promise.resolve();
+function birthdayToday() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Moscow",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const value = Object.fromEntries(parts.filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
+  return { year: Number(value.year), monthDay: `${value.month}-${value.day}` };
+}
+async function syncBirthdayBonuses() {
+  if (!state || !control) return;
+  const settings = control.config();
+  if (!settings.birthdayBonusEnabled) return;
+  const amount = Math.max(0, Math.floor(Number(settings.birthdayBonusPoints) || 0));
+  const today = birthdayToday();
+  const rewards = Array.isArray(state.read("birthdayRewards")) ? state.read("birthdayRewards") : [];
+  const alreadyAwarded = new Set(
+    rewards.filter((reward) => Number(reward.year) === today.year).map((reward) => String(reward.userId))
+  );
+  const users = readUsers().map((user) => ({ ...user }));
+  const awarded = [];
+  for (const user of users) {
+    if (!customer(user) || user.banned || !/^\d{4}-\d{2}-\d{2}$/.test(String(user.birthDate || ""))) continue;
+    if (user.birthDate.slice(5) !== today.monthDay || alreadyAwarded.has(String(user.id))) continue;
+    user.points = Math.max(0, Math.floor(Number(user.points) || 0) + amount);
+    awarded.push({ userId: user.id, year: today.year, points: amount, awardedAt: new Date().toISOString() });
+  }
+  if (!awarded.length) return;
+  await writeUsers(users);
+  await state.write("birthdayRewards", rewards.concat(awarded));
+  console.log(`Автоматически начислены баллы ко дню рождения: ${awarded.length} пользователей по ${amount}`);
+}
+function queueBirthdayBonuses() {
+  birthdayBonusRun = birthdayBonusRun.then(syncBirthdayBonuses, syncBirthdayBonuses);
+  return birthdayBonusRun;
+}
+
 function readSessions() {
   if (persistentSessions && typeof persistentSessions === "object") return persistentSessions;
   const data = readJson(sessionsFile, {});
@@ -655,6 +694,10 @@ function loyaltyForUser(user, orders) {
     });
     currentIndex = manualIndex;
   }
+  // У каждого клиента должен быть базовый сертификат. Если пользователь ещё
+  // не достиг ни одного порога и сертификат не выбран вручную, используем
+  // первый сертификат из настроек как текущий.
+  if (currentIndex < 0 && certificates.length) currentIndex = 0;
   const current = currentIndex >= 0 ? certificates[currentIndex] : null;
   const next = currentIndex + 1 < certificates.length ? certificates[currentIndex + 1] : null;
   return {
@@ -861,13 +904,13 @@ async function route(req, res, pathname) {
       const content = route.match(/^(menu|news|categories)(?:\/([^/]+))?$/);
       const allowed =
         sess.user.role === "admin" ||
-        (sess.user.role === "editor" && (content || route.startsWith("ai/"))) ||
+        (sess.user.role === "editor" && (content || route.startsWith("ai/") || route === "birthday-settings")) ||
         (sess.user.role === "operator" &&
           (["orders", "orders/status", "users"].includes(route) || /^users\//.test(route) ||
             (route === "conversations" && method === "GET")));
       if (!allowed) fail(403, "Недостаточно прав.");
       if (content) return catalog.handle(req, res, content[1], content[2]);
-      if (["staff", "settings", "revoke", "audit", "certificates"].includes(route))
+      if (["staff", "settings", "revoke", "audit", "certificates", "birthday-settings"].includes(route))
         return control.handle(req, res, route);
       if (/^(mail|templates|campaigns|birthday-mail)(\/|$)/.test(route)) return mail.admin(req, res, route);
       if (route.startsWith("ai/")) limit("ai:" + sess.user.id, 15);
@@ -950,6 +993,7 @@ async function route(req, res, pathname) {
         };
         users.push(user);
         await writeUsers(users);
+        await queueBirthdayBonuses();
         const token = createToken();
         const sessions = { ...readSessions() };
         sessions[token] = { userId: user.id, expires: Date.now() + 30 * 24 * 60 * 60 * 1000 };
@@ -1585,9 +1629,11 @@ async function route(req, res, pathname) {
 initMessagingDb()
   .then(() => initialize())
   .then(async () => {
+    await queueBirthdayBonuses();
     server.listen(port, "0.0.0.0", () =>
       console.log(`«Макошь» запущен на порту ${port}; данные: ${dataDir}; админ: ${ADMIN_EMAIL}`)
     );
+    setInterval(() => queueBirthdayBonuses().catch((error) => console.error("Не удалось начислить birthday-бонусы", error)), 60 * 1000);
   })
   .catch((err) => {
     console.error(

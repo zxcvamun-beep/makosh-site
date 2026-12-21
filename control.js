@@ -1,5 +1,5 @@
 const { randomUUID } = require("node:crypto");
-const { fail, field, check, revision, email } = require("./common");
+const { fail, field, check, revision, email, customer } = require("./common");
 const operator = (user) => ["admin", "operator"].includes(user.role);
 const staff = (user) => ["admin", "operator", "editor"].includes(user.role);
 const rates = new Map();
@@ -73,6 +73,35 @@ function create({
     if (!/^#[0-9a-f]{6}$/i.test(color)) fail(400, "Выберите цвет из палитры.");
     return color;
   };
+  function birthdayList() {
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/Moscow",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(now);
+    const today = Object.fromEntries(parts.filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
+    const todayDate = Date.UTC(Number(today.year), Number(today.month) - 1, Number(today.day));
+    return readUsers()
+      .filter((user) => customer(user) && !user.banned && /^\d{4}-\d{2}-\d{2}$/.test(String(user.birthDate || "")))
+      .map((user) => {
+        const [, month, day] = user.birthDate.split("-").map(Number);
+        let year = Number(today.year);
+        let next = Date.UTC(year, month - 1, day);
+        if (next < todayDate) next = Date.UTC(++year, month - 1, day);
+        return {
+          userId: user.id,
+          name: user.name,
+          email: user.email || null,
+          birthDate: user.birthDate,
+          nextDate: new Date(next).toISOString().slice(0, 10),
+          daysUntil: Math.round((next - todayDate) / 86400000),
+          points: Number(user.points) || 0,
+        };
+      })
+      .sort((a, b) => a.daysUntil - b.daysUntil);
+  }
   function normalizeContent(value, previous = {}) {
     const raw = value && typeof value === "object" ? value : {};
     const loyaltyDescription = raw.loyaltyDescription ?? previous.loyaltyDescription;
@@ -98,7 +127,13 @@ function create({
   }
   const config = () => {
     const current = rawConfig();
-    return { ...current, content: normalizeContent(current.content || {}, current.content || {}) };
+    const points = Number(current.birthdayBonusPoints);
+    return {
+      ...current,
+      birthdayBonusEnabled: current.birthdayBonusEnabled !== false,
+      birthdayBonusPoints: Number.isFinite(points) ? Math.max(0, Math.min(1000000, Math.floor(points))) : 100,
+      content: normalizeContent(current.content || {}, current.content || {}),
+    };
   };
   function audit(req, res, action) {
     res.once("finish", () => {
@@ -158,9 +193,38 @@ function create({
         await state.write("settings", {
           notice: field(b.notice, 300),
           acceptOrders: b.acceptOrders,
+          birthdayBonusEnabled: current.birthdayBonusEnabled,
+          birthdayBonusPoints: current.birthdayBonusPoints,
           content: normalizeContent(b.content, previous),
         });
         return send(res, 200, { ok: true });
+      }
+    }
+    if (route === "birthday-settings") {
+      const current = config();
+      const rev = revision({ birthdayBonusEnabled: current.birthdayBonusEnabled, birthdayBonusPoints: current.birthdayBonusPoints });
+      if (req.method === "GET")
+        return send(res, 200, {
+          birthdayBonusEnabled: current.birthdayBonusEnabled,
+          birthdayBonusPoints: current.birthdayBonusPoints,
+          birthdays: birthdayList(),
+          revision: rev,
+        });
+      if (req.method === "POST") {
+        check(req, rev);
+        if (typeof b.birthdayBonusEnabled !== "boolean") fail(400, "Укажите, включено ли автоматическое начисление.");
+        const points = Number(b.birthdayBonusPoints);
+        if (!Number.isFinite(points) || !Number.isInteger(points) || points < 0 || points > 1000000)
+          fail(400, "Количество баллов должно быть целым числом от 0 до 1 000 000.");
+        const previous = current.content || {};
+        await state.write("settings", {
+          notice: field(current.notice, 300),
+          acceptOrders: current.acceptOrders !== false,
+          birthdayBonusEnabled: b.birthdayBonusEnabled,
+          birthdayBonusPoints: points,
+          content: normalizeContent(previous, previous),
+        });
+        return send(res, 200, { ok: true, birthdayBonusEnabled: b.birthdayBonusEnabled, birthdayBonusPoints: points, revision: revision({ birthdayBonusEnabled: b.birthdayBonusEnabled, birthdayBonusPoints: points }) });
       }
     }
     if (route === "certificates") {

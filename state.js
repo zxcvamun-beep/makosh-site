@@ -6,6 +6,7 @@ const { fail } = require("./common");
 module.exports = async function createState({ db, dataDir, readJson, writeJson }) {
   const defaults = {
     orders: [],
+    birthdayRewards: [],
     certificates: [
       {
         id: "bronze",
@@ -39,6 +40,8 @@ module.exports = async function createState({ db, dataDir, readJson, writeJson }
     settings: {
       notice: "",
       acceptOrders: true,
+      birthdayBonusEnabled: true,
+      birthdayBonusPoints: 100,
       // Контент витрины хранится как часть настроек, поэтому одинаково
       // работает с PostgreSQL и с файловым хранилищем DATA_DIR.
       content: {

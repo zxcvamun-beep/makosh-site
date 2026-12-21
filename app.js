@@ -576,6 +576,7 @@ const endpoints = {
   adminStatistics: "orders",
   adminOperations: "orders",
   adminCertificates: "certificates",
+  adminAI: "birthday-settings",
   adminProducts: "menu",
   adminNews: "news",
   adminClients: "users",
@@ -1584,7 +1585,14 @@ function birthdayRows() {
     );
   }).join("");
 }
-function makoshAI() { return ""; }
+function makoshAI() {
+  return stack(
+    card(
+      `<div class="eyebrow">Автоматизация</div><h2>Поздравления с днём рождения</h2><p class="hint">Макошь AI каждый день проверяет даты рождения клиентов. В день рождения баллы начисляются автоматически один раз в год.</p><form class="birthday-settings-form"><div class="grid">${checkbox("birthdayBonusEnabled", "Включить автоматическое начисление", state.birthdayBonusEnabled)}${input("birthdayBonusPoints", "Количество баллов", state.birthdayBonusPoints ?? 100, "number", 'min="0" max="1000000" step="1" required')}</div>${save("Сохранить настройки")}</form>`
+    ),
+    card(`<h2>Дни рождения клиентов</h2><p class="hint">Список ближайших дат. Ручное начисление остаётся доступно для исключительных случаев.</p>${birthdayRows()}`)
+  );
+}
 function safeHex(value, fallback) { return /^#[0-9a-f]{6}$/i.test(String(value || "")) ? String(value) : fallback; }
 function settingsPreviewMarkup(c = {}) {
   const heroImage = c.heroImage || "assets/hero.jpg";
@@ -1712,6 +1720,24 @@ actions.settings = async () => {
     },
     state.revision
   );
+};
+actions.birthdaySettings = async () => {
+  const form = content.querySelector(".birthday-settings-form");
+  await mutate(
+    "birthday-settings",
+    {
+      birthdayBonusEnabled: form.querySelector("[name=birthdayBonusEnabled]").checked,
+      birthdayBonusPoints: Number(form.querySelector("[name=birthdayBonusPoints]").value),
+    },
+    state.revision
+  );
+};
+actions.birthdayPoints = async (userId) => {
+  const amount = Math.max(0, Math.floor(Number(state.birthdayBonusPoints) || 0));
+  if (!confirm(`Начислить ${amount} баллов этому пользователю сейчас?`)) return;
+  await api("admin/users/" + encodeURIComponent(userId), { pointsDelta: amount });
+  toast("Баллы начислены");
+  await load();
 };
 function employees() {
   const security = page === "adminSecurity";
