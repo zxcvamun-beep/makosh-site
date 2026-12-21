@@ -48,7 +48,7 @@ function create({
     heroDescription: "Пицца, стрит-фуд, WOK и любимые блюда на каждый день.",
     heroImage: "assets/hero.jpg",
     loyaltyTitle: "Условия бонусной программы",
-    loyaltyDescription: "1 балл = 1 ₽. Баллами можно оплатить до 30% стоимости блюд. Если списываете баллы, за этот заказ новые баллы не начисляются.",
+    loyaltyDescription: "Кешбек начисляется по проценту текущего сертификата. Процент списания зависит от сертификата. При списании баллов за этот заказ новые баллы не начисляются.",
     loyaltyImage: "assets/story.jpg",
     contactAddress: "г. Зерноград, ул. Карла Маркса, 21",
     contactPhone: "+7 (999) 694-83-88",
@@ -75,6 +75,7 @@ function create({
   };
   function normalizeContent(value, previous = {}) {
     const raw = value && typeof value === "object" ? value : {};
+    const loyaltyDescription = raw.loyaltyDescription ?? previous.loyaltyDescription;
     return {
       ...contentDefaults,
       ...previous,
@@ -85,7 +86,9 @@ function create({
       heroDescription: contentField(raw.heroDescription ?? previous.heroDescription, 1200),
       heroImage: contentImage(raw.heroImage ?? previous.heroImage),
       loyaltyTitle: contentField(raw.loyaltyTitle ?? previous.loyaltyTitle, 200),
-      loyaltyDescription: contentField(raw.loyaltyDescription ?? previous.loyaltyDescription, 1600),
+      loyaltyDescription: /1\s*балл\s*=\s*1\s*₽|до\s*30%/i.test(String(loyaltyDescription || ""))
+        ? contentDefaults.loyaltyDescription
+        : contentField(loyaltyDescription, 1600),
       loyaltyImage: contentImage(raw.loyaltyImage ?? previous.loyaltyImage),
       contactAddress: contentField(raw.contactAddress ?? previous.contactAddress, 300),
       contactPhone: contentField(raw.contactPhone ?? previous.contactPhone, 80),

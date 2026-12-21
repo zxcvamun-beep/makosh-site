@@ -279,7 +279,7 @@ function pointsEligibleItem(item) {
   return !/напит|drink|вода|сок|лимонад|кофе|чай/i.test(`${item?.cat || ""} ${item?.name || ""}`);
 }
 
-function calculateOrderPoints(items) {
+function calculateOrderPoints(items, cashbackPercent = 0) {
   const eligible = Array.isArray(items)
     ? items.reduce((sum, item) => {
         const price = Number(item?.price) || 0;
@@ -287,8 +287,9 @@ function calculateOrderPoints(items) {
         return sum + (pointsEligibleItem(item) ? price * qty : 0);
       }, 0)
     : 0;
-  // Баллы начисляются за всю подходящую еду в каждом заказе.
-  return Math.max(0, Math.floor(eligible));
+  // Кешбек начисляется процентом текущего сертификата за подходящую еду.
+  const rate = Math.max(0, Math.min(100, Number(cashbackPercent) || 0));
+  return Math.max(0, Math.floor((eligible * rate) / 100));
 }
 
 function findOrderOwner(order, users) {
@@ -389,6 +390,12 @@ async function verifyPassword(password, user) {
 }
 
 function publicUser(u) {
+  // Проценты бонусной программы всегда берём из текущего сертификата,
+  // чтобы профиль, корзина и сервер оформления заказа использовали одну ставку.
+  const loyalty = state ? loyaltyForUser(u, readOrders()) : null;
+  const currentCertificate = loyalty?.currentId
+    ? loyalty.certificates.find((certificate) => String(certificate.id) === String(loyalty.currentId))
+    : null;
   return {
     id: u.id,
     name: u.name,
@@ -396,7 +403,10 @@ function publicUser(u) {
     phone: u.phone || null,
     birthDate: u.birthDate || null,
     points: u.points || 0,
-    certificateId: u.certificateId || null,
+    certificateId: loyalty?.currentId || u.certificateId || null,
+    certificateName: currentCertificate?.name || null,
+    cashbackPercent: Number(currentCertificate?.discountPercent) || 0,
+    redemptionPercent: Number(currentCertificate?.redemptionPercent) || 0,
     role: u.role || "user",
     banned: !!u.banned,
     ...(staff(u) ? { panelUrl } : {}),
@@ -1282,9 +1292,17 @@ async function route(req, res, pathname) {
         return send(res, 401, { error: "Для оформления заказа зарегистрируйтесь или войдите в аккаунт." });
       const settings = control.config();
       if (!settings.acceptOrders) fail(409, "Приём заказов временно приостановлен.");
-      const { normalized, subtotal, total, deliveryFee, payable, redeemedPoints } = catalog.quote(body, sess.user);
+      const currentLoyalty = loyaltyForUser(sess.user, readOrders());
+      const currentCertificate = currentLoyalty.currentId
+        ? currentLoyalty.certificates.find((certificate) => String(certificate.id) === String(currentLoyalty.currentId))
+        : null;
+      const { normalized, subtotal, total, deliveryFee, payable, redeemedPoints } = catalog.quote(
+        body,
+        sess.user,
+        currentCertificate
+      );
       const options = checkoutOptions(body, settings.content);
-      const calculatedPoints = calculateOrderPoints(normalized);
+      const calculatedPoints = calculateOrderPoints(normalized, currentCertificate?.discountPercent);
       // За заказ со списанием баллов новые баллы не начисляются.
       const earnedPoints = redeemedPoints > 0 ? 0 : calculatedPoints;
       const pointsDelta = earnedPoints - redeemedPoints;

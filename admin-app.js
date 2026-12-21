@@ -830,7 +830,7 @@ function certificates() {
   const rows = items.map((item, index) => `<article class="certificate-card" draggable="true" data-cert-id="${esc(item.id)}">
     <div class="certificate-top">
       <div class="certificate-field certificate-name"><label>Название статуса<input data-cert-field="name" value="${esc(item.name)}" maxlength="120"></label></div>
-      <div class="certificate-field"><label>Процент скидки/бонуса<input data-cert-field="discountPercent" type="number" min="0" max="100" step="0.01" value="${esc(item.discountPercent)}"><span class="certificate-suffix">%</span></label></div>
+      <div class="certificate-field"><label>Процент кешбека<input data-cert-field="discountPercent" type="number" min="0" max="100" step="0.01" value="${esc(item.discountPercent)}"><span class="certificate-suffix">%</span></label></div>
       <div class="certificate-field"><label>Процент списания<input data-cert-field="redemptionPercent" type="number" min="0" max="100" step="0.01" value="${esc(item.redemptionPercent)}"><span class="certificate-suffix">%</span></label></div>
       <div class="certificate-actions">
         <button type="button" class="plain certificate-move" data-cert-action="move-up" data-cert-id="${esc(item.id)}" aria-label="Переместить выше" ${index === 0 ? "disabled" : ""}>↕</button>

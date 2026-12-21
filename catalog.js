@@ -225,7 +225,7 @@ module.exports = async function catalog({
     await commit(changes);
     send(res, status, { item, news: announcement });
   }
-  function quote(b, user) {
+  function quote(b, user, certificate = null) {
     if (!Array.isArray(b.items) || !b.items.length || b.items.length > 50)
       fail(400, "Нужно от 1 до 50 позиций.");
     const changed = () => fail(409, "Меню изменилось. Соберите корзину заново.");
@@ -260,14 +260,15 @@ module.exports = async function catalog({
     const deliveryFee = deliveryType === "delivery" && subtotal < 800 ? 100 : 0;
     const total = subtotal + deliveryFee;
     const redeemedPoints = integer(b.redeemedPoints ?? 0);
+    const redemptionPercent = Math.max(0, Math.min(100, Number(certificate?.redemptionPercent) || 0));
     const payable = total - redeemedPoints;
     if (
-      redeemedPoints > Math.min(user.points || 0, Math.floor(eligible * 0.3)) ||
+      redeemedPoints > Math.min(user.points || 0, Math.floor((eligible * redemptionPercent) / 100)) ||
       total !== Number(b.total) ||
       payable !== Number(b.payable)
     )
       changed();
-    return { normalized, subtotal, total, eligible, deliveryFee, payable, redeemedPoints };
+    return { normalized, subtotal, total, eligible, deliveryFee, payable, redeemedPoints, redemptionPercent };
   }
   return {
     handle,
