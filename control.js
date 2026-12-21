@@ -138,6 +138,7 @@ function create({
     return {
       ...current,
       birthdayBonusEnabled: current.birthdayBonusEnabled !== false,
+      birthdayBonusDays: Number.isInteger(current.birthdayBonusDays) && current.birthdayBonusDays >= 1 && current.birthdayBonusDays <= 3650 ? current.birthdayBonusDays : 7,
       birthdayBonusPoints: Number.isFinite(points) ? Math.max(0, Math.min(1000000, Math.floor(points))) : 100,
       content,
     };
@@ -187,7 +188,7 @@ function create({
           revision: rev,
           integrations: {
             mail: mail.enabled,
-            ai: process.env.AI_SERVICE_URL ? !!process.env.AI_SERVICE_TOKEN : !!process.env.AI_API_KEY,
+            ai: !!process.env.AI_SERVICE_TOKEN || (!process.env.AI_SERVICE_URL && !!process.env.AI_API_KEY),
             postgres: !!db,
             site,
             panel,
@@ -202,6 +203,7 @@ function create({
           acceptOrders: b.acceptOrders,
           birthdayBonusEnabled: current.birthdayBonusEnabled,
           birthdayBonusPoints: current.birthdayBonusPoints,
+          birthdayBonusDays: current.birthdayBonusDays,
           content: normalizeContent(b.content, previous),
         });
         return send(res, 200, { ok: true });
@@ -209,17 +211,20 @@ function create({
     }
     if (route === "birthday-settings") {
       const current = config();
-      const rev = revision({ birthdayBonusEnabled: current.birthdayBonusEnabled, birthdayBonusPoints: current.birthdayBonusPoints });
+      const rev = revision({ birthdayBonusEnabled: current.birthdayBonusEnabled, birthdayBonusPoints: current.birthdayBonusPoints, birthdayBonusDays: current.birthdayBonusDays });
       if (req.method === "GET")
         return send(res, 200, {
           birthdayBonusEnabled: current.birthdayBonusEnabled,
           birthdayBonusPoints: current.birthdayBonusPoints,
+          birthdayBonusDays: current.birthdayBonusDays,
           birthdays: birthdayList(),
           revision: rev,
         });
       if (req.method === "POST") {
         check(req, rev);
         if (typeof b.birthdayBonusEnabled !== "boolean") fail(400, "Укажите, включено ли автоматическое начисление.");
+        const days = Number(b.birthdayBonusDays ?? current.birthdayBonusDays);
+        if (!Number.isInteger(days) || days < 1 || days > 3650) fail(400, "Укажите срок от 1 до 3650 дней.");
         const points = Number(b.birthdayBonusPoints);
         if (!Number.isFinite(points) || !Number.isInteger(points) || points < 0 || points > 1000000)
           fail(400, "Количество баллов должно быть целым числом от 0 до 1 000 000.");
@@ -229,9 +234,10 @@ function create({
           acceptOrders: current.acceptOrders !== false,
           birthdayBonusEnabled: b.birthdayBonusEnabled,
           birthdayBonusPoints: points,
+          birthdayBonusDays: days,
           content: normalizeContent(previous, previous),
         });
-        return send(res, 200, { ok: true, birthdayBonusEnabled: b.birthdayBonusEnabled, birthdayBonusPoints: points, revision: revision({ birthdayBonusEnabled: b.birthdayBonusEnabled, birthdayBonusPoints: points }) });
+        return send(res, 200, { ok: true, birthdayBonusEnabled: b.birthdayBonusEnabled, birthdayBonusPoints: points, birthdayBonusDays: days, revision: revision({ birthdayBonusEnabled: b.birthdayBonusEnabled, birthdayBonusPoints: points, birthdayBonusDays: days }) });
       }
     }
     if (route === "certificates") {

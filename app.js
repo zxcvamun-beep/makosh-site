@@ -110,7 +110,7 @@ const pages = [
   ["adminNews", "Новости", "Newspaper", "editor"],
   ["adminCertificates", "Сертификаты", "Ticket", "*"],
   ["adminSecurity", "Безопасность", "ShieldCheck"],
-  ["adminAI", "Макошь AI", "Sparkles", "*"],
+  ["adminAI", "Макошь ИИ", "Sparkles", "editor"],
   ["adminExtensions", "Расширения", "Blocks", "*"],
   ["adminSettings", "Настройки", "Settings"],
 ];
@@ -646,7 +646,7 @@ setInterval(() => {
     return;
   }
   if (
-    ["adminSettings", "adminSecurity", "adminEmployees"].includes(page) ||
+    ["adminSettings", "adminSecurity", "adminEmployees", "adminAI"].includes(page) ||
     pauseRefresh()
   )
     api("me").catch(error);
@@ -692,6 +692,8 @@ function paint() {
     };
   filterList();
   if (page === "adminCertificates") wireCertificates();
+  if (page === "adminAI") window.mountGreetings($("#greetingStudio"),
+    (path, body, rev) => api("admin/" + path, body, rev), state, admin());
 }
 function filters(placeholder, choices) {
   return row(
@@ -1202,8 +1204,9 @@ actions.dish = (id) => {
         input("price", "Цена, ₽", x.price, "number", 'min="0" required')
       ) +
       area("desc", "Описание", x.desc, 400) +
+      btn("aiCheck", "Проверить правописание", "Sparkles", "desc") +
       btn("aiDish", "Предложить описание", "Sparkles") +
-      '<div id="review" hidden></div>' +
+      '<div id="review" class="hint" aria-live="polite" hidden></div>' +
       grid(input("tag", "Метка", x.tag, "text", 'maxlength="40"'), position(x)) +
       photo(x.img) +
       `<div class="stack" id="modifiers">${(x.modifiers || []).map(modifier).join("")}</div>` +
@@ -1267,9 +1270,10 @@ actions.news = (id) => {
   popup(
     id ? "Изменить новость" : "Новая новость",
     input("title", "Заголовок", x.title, "text", 'required maxlength="160"') +
+      btn("aiCheck", "Проверить заголовок", "Sparkles", "title") +
       area("body", "Текст новости", x.body) +
       btn("aiNews", "Проверить текст с ИИ", "Sparkles") +
-      '<div id="review" hidden></div>' +
+      '<div id="review" class="hint" aria-live="polite" hidden></div>' +
       photo(x.image, "news") +
       checkbox("published", "Опубликовать на сайте", x.published ?? Boolean(id)),
     async (d) => {
@@ -1282,38 +1286,77 @@ actions.news = (id) => {
     }
   );
 };
-async function ai(isNews) {
-  const form = modal.querySelector("form"),
-    d = Object.fromEntries(new FormData(form)),
-    box = $("#review");
-  box.className = "hint";
+async function suggestText(field, box, generate, sendAI) {
+  if (box.getAttribute("aria-busy") === "true") return;
+  const before = field.value;
+  const form = field.form;
+  const dish = () => {
+    const read = (name, id) => (form.elements.namedItem(name) || form.elements.namedItem(id))?.value || "";
+    return { name: read("name","menuName"), category: read("cat","menuCat"), description: field.value,
+      tag: read("tag","menuTag"), price: read("price","menuPrice") };
+  };
+  const payload = generate ? dish() : { text: before };
   box.hidden = false;
-  box.textContent = "Подготовка ответа…";
+  if (!(generate ? payload.name : before).trim()) {
+    box.textContent = generate ? "Сначала укажите название блюда." : "Сначала введите текст для проверки.";
+    return;
+  }
+  box.setAttribute("aria-busy", "true");
+  box.textContent = "ИИ готовит вариант… Это может занять до полутора минут.";
   try {
-    const { result: r } = await api(
-      "admin/ai/" + (isNews ? "news-review" : "menu-description"),
-      isNews
-        ? { text: d.body }
-        : { name: d.name, category: d.cat, description: d.desc, tag: d.tag, price: d.price }
-    );
-    const text = isNews ? r.corrected : r.description;
-    box.innerHTML = stack(
-      isNews
-        ? `<b>Качество текста · ${esc(r.score)}/100</b><div>${esc(r.summary)}</div><div>${esc(r.issues.join(" · "))}</div>`
-        : "",
-      `<p class="text">${esc(text)}</p>`,
-      '<button type="button">Применить вариант</button>'
-    );
-    box.querySelector("button").onclick = () => {
-      form.elements[isNews ? "body" : "desc"].value = text;
-      box.hidden = true;
+    const { result } = await sendAI(generate ? "menu-description" : "news-review", payload);
+    const variant = generate ? result.description : result.corrected;
+    const maxLength = field.maxLength > 0 ? field.maxLength : 4000;
+    if (variant.length > maxLength || (field.tagName === "INPUT" && /[\r\n]/.test(variant))) {
+      box.textContent = "Предложенный вариант не помещается в поле. Попробуйте сократить исходный текст.";
+      return;
+    }
+    const note = document.createElement("div");
+    note.textContent = generate ? "Проверьте состав и описание перед сохранением." :
+      ["Оценка ИИ " + result.score + "/100", result.summary, ...result.issues].filter(Boolean).join(" · ");
+    box.replaceChildren(note);
+    if (variant === before) {
+      box.append("Изменений нет.");
+      return;
+    }
+    const preview = document.createElement("p");
+    preview.style.whiteSpace = "pre-wrap";
+    preview.style.overflowWrap = "anywhere";
+    preview.textContent = variant;
+    const apply = document.createElement("button");
+    apply.type = "button";
+    apply.className = "btn";
+    apply.textContent = "Применить вариант";
+    apply.onclick = () => {
+      if (field.value !== before || (generate && JSON.stringify(payload) !== JSON.stringify(dish()))) {
+        box.textContent = "Поля изменились. Запустите проверку снова.";
+        return;
+      }
+      field.value = variant;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      box.textContent = "Вариант применён. Для публикации сохраните изменения.";
     };
+    box.append(preview, apply);
   } catch (e) {
     box.textContent = e.message;
+  } finally {
+    box.removeAttribute("aria-busy");
   }
 }
-actions.aiDish = () => ai(false);
-actions.aiNews = () => ai(true);
+
+function checkField(name, button, generate = false) {
+  const form = button.form;
+  const box = form.querySelector("#review") || button.nextElementSibling;
+  return suggestText(form.elements.namedItem(name), box, generate,
+    (method, body) => api("admin/ai/" + method, body));
+}
+actions.aiDish = (_, button) => checkField("desc", button, true);
+actions.aiNews = (_, button) => checkField("body", button);
+actions.aiCheck = (name, button) => checkField(name, button);
+function checkButton(name) {
+  return btn("aiCheck", "Проверить правописание", "Sparkles", name) +
+    '<div class="hint" aria-live="polite" hidden></div>';
+}
 function orders() {
   // The orders endpoint returns the board object with counts and period totals.
   // Render the same operational view as the dashboard inside the Orders tab.
@@ -1496,7 +1539,7 @@ actions.saveUserProfile = async (id, button) => {
   if (!Number.isFinite(points) || points < 0) throw Error("Укажите корректное количество баллов.");
   button.disabled = true;
   try {
-    await api("admin/users/" + encodeURIComponent(id), { points: Math.floor(points), certificateId });
+    await api("admin/users/" + encodeURIComponent(id), { points: Math.floor(points), expectedPoints: state.user.points, certificateId });
     toast("Баллы и сертификат клиента обновлены");
     await load();
   } finally {
@@ -1642,27 +1685,8 @@ function birthdayDate(value) {
   if (!value) return "—";
   return new Date(value + "T00:00:00").toLocaleDateString("ru-RU");
 }
-function birthdayRows() {
-  const items = state.birthdays || [];
-  if (!items.length) return empty("Пользователи с датой рождения пока не зарегистрированы", "Gift");
-  return items.map((item) => {
-    const contact = item.email || "E-mail не указан";
-    const when = item.daysUntil === 0 ? "Сегодня" : "через " + item.daysUntil + " дн.";
-    return line(
-      info(item.name, birthdayDate(item.nextDate) + " · " + when + " · " + contact) +
-        pill(item.points + " баллов", true) +
-        btn("birthdayPoints", "Начислить баллы", "Gift", item.userId) +
-        (item.email ? btn("birthdayMail", "Отправить поздравление", "Send", item.userId) : "")
-    );
-  }).join("");
-}
 function makoshAI() {
-  return stack(
-    card(
-      `<div class="eyebrow">Автоматизация</div><h2>Поздравления с днём рождения</h2><p class="hint">Макошь AI каждый день проверяет даты рождения клиентов. В день рождения баллы начисляются автоматически один раз в год.</p><form class="birthday-settings-form"><div class="grid">${checkbox("birthdayBonusEnabled", "Включить автоматическое начисление", state.birthdayBonusEnabled)}${input("birthdayBonusPoints", "Количество баллов", state.birthdayBonusPoints ?? 100, "number", 'min="0" max="1000000" step="1" required')}</div>${save("Сохранить настройки")}</form>`
-    ),
-    card(`<h2>Дни рождения клиентов</h2><p class="hint">Список ближайших дат. Ручное начисление остаётся доступно для исключительных случаев.</p>${birthdayRows()}`)
-  );
+  return '<div id="greetingStudio"></div>';
 }
 function safeHex(value, fallback) { return /^#[0-9a-f]{6}$/i.test(String(value || "")) ? String(value) : fallback; }
 function settingsPreviewMarkup(c = {}) {
@@ -1721,21 +1745,28 @@ function settings() {
       `<form class="settings-editor-form">` + stack(
         "<h2>Главная страница сайта</h2>",
         area("notice", "Объявление над содержимым сайта", state.notice, 300),
+        checkButton("notice"),
         checkbox("acceptOrders", "Принимать заказы", state.acceptOrders),
         "<h2>Контент витрины</h2>",
-        input("heroEyebrow", "Подзаголовок первого экрана", c.heroEyebrow),
+        input("heroEyebrow", "Подзаголовок первого экрана", c.heroEyebrow, "text", 'maxlength="160"'),
+        checkButton("heroEyebrow"),
         input("heroEyebrowColor", "Цвет подзаголовка", c.heroEyebrowColor || "#153f30", "color"),
-        input("heroTitle", "Заголовок первого экрана", c.heroTitle),
+        input("heroTitle", "Заголовок первого экрана", c.heroTitle, "text", 'maxlength="160"'),
+        checkButton("heroTitle"),
         input("heroTitleColor", "Цвет заголовка первого экрана", c.heroTitleColor || "#000000", "color"),
         area("heroDescription", "Описание первого экрана", c.heroDescription, 1200),
+        checkButton("heroDescription"),
         cmsImage("heroImage", "Изображение первого экрана", c.heroImage),
-        input("loyaltyTitle", "Заголовок бонусной программы", c.loyaltyTitle),
+        input("loyaltyTitle", "Заголовок бонусной программы", c.loyaltyTitle, "text", 'maxlength="200"'),
+        checkButton("loyaltyTitle"),
         area("loyaltyDescription", "Описание бонусной программы", c.loyaltyDescription, 1600),
+        checkButton("loyaltyDescription"),
         cmsImage("loyaltyImage", "Изображение бонусной программы", c.loyaltyImage),
         input("contactAddress", "Адрес", c.contactAddress),
         input("contactPhone", "Телефон", c.contactPhone),
         input("contactHours", "Часы работы", c.contactHours),
-        input("bookingHint", "Подсказка для бронирования", c.bookingHint),
+        input("bookingHint", "Подсказка для бронирования", c.bookingHint, "text", 'maxlength="300"'),
+        checkButton("bookingHint"),
         btn("settings", "Сохранить изменения", "Check", "", "primary")
       ) + `</form>`
     ),
@@ -1791,24 +1822,6 @@ actions.settings = async () => {
     },
     state.revision
   );
-};
-actions.birthdaySettings = async () => {
-  const form = content.querySelector(".birthday-settings-form");
-  await mutate(
-    "birthday-settings",
-    {
-      birthdayBonusEnabled: form.querySelector("[name=birthdayBonusEnabled]").checked,
-      birthdayBonusPoints: Number(form.querySelector("[name=birthdayBonusPoints]").value),
-    },
-    state.revision
-  );
-};
-actions.birthdayPoints = async (userId) => {
-  const amount = Math.max(0, Math.floor(Number(state.birthdayBonusPoints) || 0));
-  if (!confirm(`Начислить ${amount} баллов этому пользователю сейчас?`)) return;
-  await api("admin/users/" + encodeURIComponent(userId), { pointsDelta: amount });
-  toast("Баллы начислены");
-  await load();
 };
 function employees() {
   const security = page === "adminSecurity";

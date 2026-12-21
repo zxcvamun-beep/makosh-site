@@ -309,6 +309,21 @@ module.exports = function mail({ state, readUsers, readOrders, send, origin }) {
     (fn) =>
     (...args) =>
       serial(() => fn(...args));
+  async function queueGifts(letters) {
+    const data = load();
+    const seen = new Set(data.jobs.map(j => j.giftId));
+    let changed = false;
+    for (const { userId, giftId, email, subject, body, expires } of letters) {
+      if (seen.has(giftId)) continue;
+      const campaignId = id();
+      data.campaigns.unshift({ id:campaignId, subject, body, segment:"gift", userId, createdAt:now(), count:1 });
+      data.jobs.push({ id:id(), giftId, campaignId, recipientEmail:email, userId, direct:true,
+        expires, state:"queued", tries:0, due:Date.now(), updatedAt:now(), events:[] });
+      seen.add(giftId);
+      changed = true;
+    }
+    if (changed) await save(data);
+  }
   let busy = false;
   async function tick() {
     if (!enabled || busy) return;
@@ -325,6 +340,7 @@ module.exports = function mail({ state, readUsers, readOrders, send, origin }) {
         const campaign = data.campaigns.find((c) => c.id === job.campaignId);
         if (
           !user ||
+          (job.giftId && (user.email !== job.recipientEmail || (job.expires && job.expires <= Date.now()))) ||
           user.banned ||
           !customer(user) ||
           (!job.direct && !sub) ||
@@ -393,6 +409,8 @@ module.exports = function mail({ state, readUsers, readOrders, send, origin }) {
     ).unref();
   return {
     admin: serialized(admin),
+    queueGifts: serialized(queueGifts),
+    giftStatus: () => new Map(load().jobs.filter(j => j.giftId).map(j => [j.giftId, j.state])),
     subscription: serialized(subscription),
     link: serialized(link),
     sendRegistrationConfirmation,

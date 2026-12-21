@@ -9,6 +9,11 @@ module.exports = async function createState({ db, dataDir, readJson, writeJson }
     bookings: [],
     passwordResets: [],
     birthdayRewards: [],
+    greetingTemplate: {
+      subject: "С днём рождения, {имя}!",
+      body: "{имя}, поздравляем с днём рождения!\n\nДарим вам баллы в кафе «Макошь». Ваш подарок — {баллы} баллов. Срок действия — {срок}.\n\nЖдём вас в гости!",
+      points: 100, days: 7,
+    },
     certificates: [
       {
         id: "bronze",
@@ -44,6 +49,7 @@ module.exports = async function createState({ db, dataDir, readJson, writeJson }
       acceptOrders: true,
       birthdayBonusEnabled: true,
       birthdayBonusPoints: 100,
+      birthdayBonusDays: 7,
       // Контент витрины хранится как часть настроек, поэтому одинаково
       // работает с PostgreSQL и с файловым хранилищем DATA_DIR.
       content: {

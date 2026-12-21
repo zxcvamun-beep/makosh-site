@@ -4,6 +4,9 @@ const path = require("path");
 const crypto = require("crypto");
 const { Pool } = require("pg");
 const ai = require("./ai");
+const gifts = require("./gifts");
+let greetings;
+const localAI = require("./local-ai");
 
 const { fail, customer, email } = require("./common");
 const { cors, limit, staff, operator } = require("./control");
@@ -14,6 +17,8 @@ const panelFiles = {
   "/index.html": "text/html",
   "/app.js": "text/javascript",
   "/style.css": "text/css",
+  "/greetings.css": "text/css",
+  "/greetings.js": "text/javascript",
   "/icons.svg": "image/svg+xml",
   "/config.js": "text/javascript",
 };
@@ -33,7 +38,7 @@ async function servePanel(req, res, url, apiOrigin) {
   } else {
     const name = file.slice(1);
     // Поддерживаем и прежнее расположение исходников в admin/.
-    for (const candidate of ["admin-" + name, path.join("admin", name)]) {
+    for (const candidate of ["admin-" + name, path.join("admin", name), name]) {
       try {
         content = await fs.promises.readFile(path.join(__dirname, candidate));
         break;
@@ -228,10 +233,16 @@ function writeJson(file, data) {
   fs.renameSync(tmp, file);
 }
 
-function readUsers() {
+function storedUsers() {
   if (Array.isArray(persistentUsers)) return persistentUsers;
   const data = readJson(usersFile, []);
   return Array.isArray(data) ? data : [];
+}
+function readUsers() {
+  const users = structuredClone(storedUsers());
+  const now = Date.now();
+  for (const user of users) gifts.expire(user, now);
+  return users;
 }
 async function writeUsers(users) {
   if (db)
@@ -312,48 +323,18 @@ function syncOrderPoints(order, users) {
     ? (redeemed > 0 ? -redeemed : status === "completed" ? earned : 0)
     : 0;
   const delta = desired - current;
-  if (owner && delta) owner.points = Math.max(0, Math.floor(Number(owner.points) || 0) + delta);
+  if (owner && delta) gifts.adjust(owner, delta, order);
   order.pointsApplied = desired;
   return { owner, delta };
 }
 
-let birthdayBonusRun = Promise.resolve();
-function birthdayToday() {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Moscow",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const value = Object.fromEntries(parts.filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
-  return { year: Number(value.year), monthDay: `${value.month}-${value.day}` };
-}
-async function syncBirthdayBonuses() {
-  if (!state || !control) return;
-  const settings = control.config();
-  if (!settings.birthdayBonusEnabled) return;
-  const amount = Math.max(0, Math.floor(Number(settings.birthdayBonusPoints) || 0));
-  const today = birthdayToday();
-  const rewards = Array.isArray(state.read("birthdayRewards")) ? state.read("birthdayRewards") : [];
-  const alreadyAwarded = new Set(
-    rewards.filter((reward) => Number(reward.year) === today.year).map((reward) => String(reward.userId))
-  );
-  const users = readUsers().map((user) => ({ ...user }));
-  const awarded = [];
-  for (const user of users) {
-    if (!customer(user) || user.banned || !/^\d{4}-\d{2}-\d{2}$/.test(String(user.birthDate || ""))) continue;
-    if (user.birthDate.slice(5) !== today.monthDay || alreadyAwarded.has(String(user.id))) continue;
-    user.points = Math.max(0, Math.floor(Number(user.points) || 0) + amount);
-    awarded.push({ userId: user.id, year: today.year, points: amount, awardedAt: new Date().toISOString() });
-  }
-  if (!awarded.length) return;
-  await writeUsers(users);
-  await state.write("birthdayRewards", rewards.concat(awarded));
-  console.log(`Автоматически начислены баллы ко дню рождения: ${awarded.length} пользователей по ${amount}`);
+function syncBirthdayBonuses() {
+  return greetings.sweep(structuredClone(storedUsers()));
 }
 function queueBirthdayBonuses() {
-  birthdayBonusRun = birthdayBonusRun.then(syncBirthdayBonuses, syncBirthdayBonuses);
-  return birthdayBonusRun;
+  const work = pending.then(syncBirthdayBonuses);
+  pending = work.catch(() => {});
+  return work;
 }
 
 function readSessions() {
@@ -401,15 +382,15 @@ function send(res, status, payload) {
   res.end(JSON.stringify(payload));
 }
 
-async function readBody(req) {
+async function readBody(req, maxBytes = 7 * 1024 * 1024) {
   if (req.body) return req.body;
   let size = 0;
   const chunks = [];
   for await (const chunk of req) {
     size += chunk.length;
-    if (size <= 7 * 1024 * 1024) chunks.push(chunk);
+    if (size <= maxBytes) chunks.push(chunk);
   }
-  if (size > 7 * 1024 * 1024) fail(413, "Тело запроса слишком большое.");
+  if (size > maxBytes) fail(413, "Тело запроса слишком большое.");
   let data;
   try {
     data = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
@@ -447,6 +428,7 @@ function publicUser(u) {
     phone: u.phone || null,
     birthDate: u.birthDate || null,
     points: u.points || 0,
+    expiringGifts: gifts.active(u).map(g => ({ points:g.left, expires:g.expires })),
     certificateId: loyalty?.currentId || u.certificateId || null,
     certificateName: currentCertificate?.name || null,
     cashbackPercent: Number(currentCertificate?.discountPercent) || 0,
@@ -806,6 +788,7 @@ async function initialize() {
     panel: panelUrl,
     mail,
   });
+  greetings = gifts.create({ ...shared, writeUsers, mail, settings: control.config });
 }
 let pending = Promise.resolve();
 const server = http.createServer(async (req, res) => {
@@ -828,12 +811,19 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(204);
         return res.end();
       }
+      if (pathname.startsWith("/api/local-ai/"))
+        return await localAI.handle(req, res, pathname, send, readBody);
       if (["/api/subscription/confirm", "/api/subscription/unsubscribe"].includes(pathname))
         return await mail.link(req, res, url, pathname.endsWith("/confirm"));
       if (["/api/login", "/api/register", "/api/password/forgot", "/api/password/reset"].includes(pathname)) {
         const ip =
           process.env.TRUST_PROXY === "1" ? req.headers["x-forwarded-for"]?.split(",").pop().trim() : null;
         limit("auth:" + (ip || req.socket.remoteAddress), 30);
+      }
+      if (pathname === "/api/verify-email" && req.method === "GET") {
+        const work = pending.then(() => route(req, res, pathname));
+        pending = work.catch(() => {});
+        return await work;
       }
       if (["POST", "DELETE"].includes(req.method)) {
         req.body = await readBody(req);
@@ -915,6 +905,10 @@ async function route(req, res, pathname) {
           (["orders", "orders/status", "users"].includes(route) || /^users\//.test(route) ||
             (route === "conversations" && method === "GET")));
       if (!allowed) fail(403, "Недостаточно прав.");
+      if (route === "greetings" || route.startsWith("greetings/")) {
+        if (sess.user.role !== "admin") fail(403, "Требуются права администратора.");
+        return greetings.handle(req, res, route);
+      }
       if (content) return catalog.handle(req, res, content[1], content[2]);
       if (route === "bookings" || route === "bookings/status") {
         if (sess.user.role !== "admin") fail(403, "Недостаточно прав.");
@@ -1112,7 +1106,7 @@ async function route(req, res, pathname) {
           name,
           email: validEmail ? legacyEmail : null,
           phone: phone || null,
-          birthDate: validEmail ? birthDate : null,
+          birthDate,
           emailVerified: validEmail ? false : null,
           ...(verificationToken ? { emailVerificationToken: hashToken(verificationToken), emailVerificationExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() } : {}),
           salt: credentials.salt,
@@ -1124,7 +1118,7 @@ async function route(req, res, pathname) {
         };
         users.push(user);
         await writeUsers(users);
-        await queueBirthdayBonuses();
+        await syncBirthdayBonuses();
         const token = createToken();
         const sessions = { ...readSessions() };
         sessions[token] = { userId: user.id, expires: Date.now() + 30 * 24 * 60 * 60 * 1000 };
@@ -1139,7 +1133,7 @@ async function route(req, res, pathname) {
             console.error("Не удалось отправить письмо подтверждения регистрации:", error.message);
           }
         }
-        return send(res, 201, { user: publicUser(user), token, emailSent });
+        return send(res, 201, { user: publicUser(readUsers().find(u => u.id === user.id)), token, emailSent });
       }
 
       // login
@@ -1353,9 +1347,10 @@ async function route(req, res, pathname) {
         : await ai.describeDish(body);
       return send(res, 200, { result });
     } catch (error) {
+      if ([400, 429, 503].includes(error.status)) return send(res, error.status, { error: error.message });
       return send(res, 503, {
         error:
-          error.name === "AbortError"
+          ["AbortError", "TimeoutError"].includes(error.name)
             ? "ИИ не ответил вовремя. Попробуйте позже."
             : "ИИ временно недоступен. Проверьте подключение и ключ.",
       });
@@ -1375,14 +1370,16 @@ async function route(req, res, pathname) {
       const points = Number(body.points);
       if (!Number.isFinite(points) || points < 0 || points > 1000000000)
         return send(res, 400, { error: "Укажите корректное количество баллов." });
-      target.points = Math.floor(points);
+      if (body.expectedPoints !== undefined && body.expectedPoints !== target.points)
+        fail(409, "Баланс изменился. Обновите профиль.");
+      gifts.setPoints(target, Math.floor(points));
     }
     if (body.pointsDelta !== undefined) {
       const delta = Number(body.pointsDelta);
       const next = Math.floor(Number(target.points) || 0) + Math.floor(delta);
       if (!Number.isFinite(delta) || !Number.isInteger(delta) || delta === 0 || next < 0 || next > 1000000000)
         return send(res, 400, { error: "Укажите корректное изменение баллов." });
-      target.points = next;
+      gifts.setPoints(target, next);
     }
     if (Object.hasOwn(body, "certificateId")) {
       const certificateId = String(body.certificateId || "").trim();
@@ -1532,10 +1529,10 @@ async function route(req, res, pathname) {
         updatedAt: new Date().toISOString(),
       };
       const orders = readOrders();
+      if (initialPointsDelta) gifts.debit(owner, redeemedPoints, order);
       orders.push(order);
       await writeOrders(orders);
       if (owner && customer(owner) && initialPointsDelta) {
-        owner.points = Math.max(0, Math.floor(Number(owner.points) || 0) + initialPointsDelta);
         await writeUsers(users);
       }
       return send(res, 201, {
@@ -1605,7 +1602,9 @@ async function route(req, res, pathname) {
       order.updatedAt = new Date().toISOString();
       order.cancelledBy = "user";
       const users = readUsers().map((u) => ({ ...u }));
-      const pointSync = syncOrderPoints(order, users);
+      let pointSync;
+      try { pointSync = syncOrderPoints(order, users); }
+      catch (e) { if (e.status) return send(res, e.status, { error:e.message }); throw e; }
       await writeOrders(orders);
       if (pointSync.owner && pointSync.delta) await writeUsers(users);
       return send(res, 200, {
@@ -1715,7 +1714,9 @@ async function route(req, res, pathname) {
       order.status = status;
       order.updatedAt = new Date().toISOString();
       const users = readUsers().map((u) => ({ ...u }));
-      const pointSync = syncOrderPoints(order, users);
+      let pointSync;
+      try { pointSync = syncOrderPoints(order, users); }
+      catch (e) { if (e.status) return send(res, e.status, { error:e.message }); throw e; }
       await writeOrders(orders);
       if (pointSync.owner && pointSync.delta) await writeUsers(users);
       return send(res, 200, {
@@ -1737,6 +1738,7 @@ async function route(req, res, pathname) {
     }
     return servePanel(req, res, pathname.slice(6), site);
   }
+  if (pathname === "/greetings.js" || pathname === "/greetings.css") return servePanel(req, res, pathname, site);
   // Static
   const relative = pathname === "/" || pathname === "/index.html" ? "site.html" : pathname.replace(/^\/+/, "");
   if (
