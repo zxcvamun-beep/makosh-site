@@ -309,6 +309,17 @@ module.exports = async function catalog({
     reviewsRev = revision(reviews);
     return item;
   }
+  async function deleteReview(key) {
+    const old = required(reviews, key);
+    reviews = reviews.filter((item) => item !== old);
+    if (db) await db.query(
+      "INSERT INTO makosh_site_content(content_key,content) VALUES('reviews',$1::jsonb) ON CONFLICT(content_key) DO UPDATE SET content=EXCLUDED.content,updated_at=NOW()",
+      [JSON.stringify(reviews)]
+    );
+    writeJson(reviewsFile, reviews);
+    reviewsRev = revision(reviews);
+    return { ok: true };
+  }
   return {
     handle,
     quote,
@@ -316,6 +327,7 @@ module.exports = async function catalog({
     publicNews: () => feed,
     publicReviews,
     submitReview,
+    deleteReview,
     versions: () => ({ menuRev, newsRev, reviewsRev }),
   };
 };

@@ -885,6 +885,7 @@ async function route(req, res, pathname) {
     if (pathname.startsWith("/api/admin/")) {
       const route = pathname.slice("/api/admin/".length);
       const content = route.match(/^(menu|news|categories)(?:\/([^/]+))?$/);
+      const reviewDelete = route.match(/^reviews\/([^/]+)$/);
       const allowed =
         sess.user.role === "admin" ||
         (sess.user.role === "editor" && (content || route.startsWith("ai/") || route === "birthday-settings")) ||
@@ -892,6 +893,11 @@ async function route(req, res, pathname) {
           (["orders", "orders/status", "users"].includes(route) || /^users\//.test(route) ||
             (route === "conversations" && method === "GET")));
       if (!allowed) fail(403, "Недостаточно прав.");
+      if (reviewDelete) {
+        if (sess.user.role !== "admin" || method !== "DELETE") fail(403, "Удалять отзывы может только администратор.");
+        await catalog.deleteReview(reviewDelete[1]);
+        return send(res, 200, { ok: true });
+      }
       if (route === "greetings" || route.startsWith("greetings/")) {
         if (sess.user.role !== "admin") fail(403, "Требуются права администратора.");
         return greetings.handle(req, res, route);
