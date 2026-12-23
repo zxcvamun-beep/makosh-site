@@ -2,6 +2,16 @@
 const $ = (s) => document.querySelector(s),
   content = $("#content"),
   modal = $("dialog");
+const categoryDragStyle = document.createElement("style");
+categoryDragStyle.textContent = `
+.category-draggable { transition: background .15s, opacity .15s; }
+.category-draggable.category-dragging { opacity: .42; }
+.category-draggable.category-drop-target { outline: 2px dashed #9b8060; outline-offset: -2px; background: rgba(155,128,96,.08); }
+.category-drag-handle { display:inline-flex; align-items:center; justify-content:center; width:30px; min-width:30px; height:36px; margin-right:8px; color:#8b8177; font-size:25px; line-height:1; cursor:grab; user-select:none; touch-action:none; }
+.category-drag-handle:active { cursor:grabbing; }
+`;
+document.head.appendChild(categoryDragStyle);
+let draggedCategoryId = null;
 const esc = (v) =>
   String(v ?? "").replace(
     /[&<>"']/g,
@@ -963,6 +973,46 @@ content.addEventListener("change", (e) => {
   if (page === "adminSettings" && e.target.closest(".settings-editor-form")) refreshSettingsPreview();
 });
 
+content.addEventListener("dragstart", (e) => {
+  const handle = e.target.closest(".category-drag-handle");
+  const item = handle?.closest(".category-draggable");
+  if (!item) { e.preventDefault(); return; }
+  draggedCategoryId = item.dataset.categoryId;
+  item.classList.add("category-dragging");
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", draggedCategoryId);
+});
+content.addEventListener("dragover", (e) => {
+  const target = e.target.closest(".category-draggable");
+  if (!target || !draggedCategoryId || target.dataset.categoryId === draggedCategoryId) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "move";
+  content.querySelectorAll(".category-drop-target").forEach((el) => el.classList.remove("category-drop-target"));
+  target.classList.add("category-drop-target");
+});
+content.addEventListener("drop", async (e) => {
+  const target = e.target.closest(".category-draggable");
+  if (!target || !draggedCategoryId || target.dataset.categoryId === draggedCategoryId) return;
+  e.preventDefault();
+  const ordered = state.categories.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0));
+  const from = ordered.findIndex((item) => String(item.id) === String(draggedCategoryId));
+  const to = ordered.findIndex((item) => String(item.id) === String(target.dataset.categoryId));
+  if (from < 0 || to < 0) return;
+  const [moved] = ordered.splice(from, 1);
+  const rect = target.getBoundingClientRect();
+  const insertAt = e.clientY > rect.top + rect.height / 2 ? to + (from < to ? 0 : 1) : to - (from < to ? 1 : 0);
+  ordered.splice(Math.max(0, Math.min(ordered.length, insertAt)), 0, moved);
+  try {
+    await api("admin/categories/reorder", { ids: ordered.map((item) => item.id) }, state.revision);
+    toast("Порядок категорий сохранён");
+    await load();
+  } catch (err) { error(err); }
+});
+content.addEventListener("dragend", () => {
+  draggedCategoryId = null;
+  content.querySelectorAll(".category-dragging, .category-drop-target").forEach((el) => el.classList.remove("category-dragging", "category-drop-target"));
+});
+
 content.addEventListener("click", (e) => {
   const promo = e.target.closest("[data-dashboard-action]");
   if (promo) {
@@ -1059,26 +1109,23 @@ function products() {
         ? [x.cat, x.tag].filter(Boolean).join(" · ")
         : "Блюд в категории — " + state.items.filter((p) => p.cat === x.name).length;
       const categoryControls = !menu
-        ? `<div class="category-order" role="group" aria-label="Порядок категории ${esc(x.name)}">
-            <button type="button" class="category-move" data-action="categoryMove" data-id="${esc(x.id)}" data-direction="-1" title="Переместить выше" aria-label="Переместить ${esc(x.name)} выше" ${index === 0 ? "disabled" : ""}>↑ Вверх</button>
-            <button type="button" class="category-move" data-action="categoryMove" data-id="${esc(x.id)}" data-direction="1" title="Переместить ниже" aria-label="Переместить ${esc(x.name)} ниже" ${index === list.length - 1 ? "disabled" : ""}>↓ Вниз</button>
-          </div>`
+        ? `<span class="category-drag-handle" draggable="true" title="Зажмите и перетащите категорию" aria-label="Перетащить категорию">⠿</span>`
         : "";
-      return filtered(
-        x.cat || "",
-        row(
-          (menu ? thumb(x.img) : "") +
-            info(x.name, label) +
-            (menu ? "<b>" + rub(x.price) + "</b>" : "") +
-            pill(
-              hidden ? "Категория скрыта" : x.available === false ? "Стоп-категория" : "На сайте",
-              !hidden && x.available !== false
-            ) +
-            categoryControls +
-            edit(menu ? "dish" : "category", x.id) +
-            del("deleteProduct", x.id)
-        )
+      const body = row(
+        (menu ? thumb(x.img) : "") +
+          info(x.name, label) +
+          (menu ? "<b>" + rub(x.price) + "</b>" : "") +
+          pill(
+            hidden ? "Категория скрыта" : x.available === false ? "Стоп-категория" : "На сайте",
+            !hidden && x.available !== false
+          ) +
+          categoryControls +
+          edit(menu ? "dish" : "category", x.id) +
+          del("deleteProduct", x.id)
       );
+      return menu
+        ? filtered(x.cat || "", body)
+        : `<div data-filter="${esc(x.name)}" class="item category-draggable" data-category-id="${esc(x.id)}">${body}</div>`;
     })
     .join("");
   return stack(toolbar, filters("Найти по названию", menu ? choices : null), card(rows + noMatch));
@@ -1093,17 +1140,6 @@ actions.category = (id) => {
       checkbox("available", "Показывать на сайте (снимите галочку, чтобы включить стоп-категорию)", c.available !== false),
     (d) => mutate("categories", { ...d, id, available: !!d.available }, state.revision)
   );
-};
-actions.categoryMove = async (id, button) => {
-  const direction = Number(button.dataset.direction);
-  const ordered = state.categories.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0));
-  const index = ordered.findIndex((item) => String(item.id) === String(id));
-  const target = index + direction;
-  if (index < 0 || target < 0 || target >= ordered.length) return;
-  [ordered[index], ordered[target]] = [ordered[target], ordered[index]];
-  await api("admin/categories/reorder", { ids: ordered.map((item) => item.id) }, state.revision);
-  toast("Порядок категорий сохранён");
-  await load();
 };
 actions.deleteProduct = (id) => {
   const isDish = tab === "menu";
