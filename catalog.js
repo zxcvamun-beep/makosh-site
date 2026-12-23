@@ -143,6 +143,18 @@ module.exports = async function catalog({
         200,
         isNews ? { items: news, revision: rev } : { items: menu, categories, revision: rev }
       );
+    if (kind === "categories" && key === "reorder" && req.method === "POST") {
+      check(req, rev);
+      const ids = req.body?.ids;
+      if (!Array.isArray(ids) || ids.length !== categories.length ||
+          new Set(ids.map(String)).size !== categories.length ||
+          ids.some((value) => !categories.some((item) => String(item.id) === String(value))))
+        fail(400, "Не удалось изменить порядок категорий. Обновите список.");
+      const byId = new Map(categories.map((item) => [String(item.id), item]));
+      const reordered = ids.map((value, index) => ({ ...byId.get(String(value)), sort: (index + 1) * 10 }));
+      await commit({ categories: reordered });
+      return send(res, 200, { ok: true, items: categories });
+    }
     check(req, rev);
     if (req.method === "DELETE" && key) {
       const list = { menu, news, categories }[kind];

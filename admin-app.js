@@ -1051,11 +1051,17 @@ function products() {
     ...state.categories.map((c) => [c.name, c.name]),
   ]);
   const rows = list
-    .map((x) => {
+    .map((x, index) => {
       const hidden = menu && state.categories.find((c) => c.name === x.cat)?.available === false;
       const label = menu
         ? [x.cat, x.tag].filter(Boolean).join(" · ")
         : "Блюд в категории — " + state.items.filter((p) => p.cat === x.name).length;
+      const categoryControls = !menu
+        ? `<div class="category-order" role="group" aria-label="Порядок категории ${esc(x.name)}">
+            <button type="button" class="plain" data-action="categoryMove" data-id="${esc(x.id)}" data-direction="-1" title="Переместить выше" aria-label="Переместить ${esc(x.name)} выше" ${index === 0 ? "disabled" : ""}>${icon("ChevronUp")}</button>
+            <button type="button" class="plain" data-action="categoryMove" data-id="${esc(x.id)}" data-direction="1" title="Переместить ниже" aria-label="Переместить ${esc(x.name)} ниже" ${index === list.length - 1 ? "disabled" : ""}>${icon("ChevronDown")}</button>
+          </div>`
+        : "";
       return filtered(
         x.cat || "",
         row(
@@ -1063,9 +1069,10 @@ function products() {
             info(x.name, label + " · Порядок " + (x.sort || 0)) +
             (menu ? "<b>" + rub(x.price) + "</b>" : "") +
             pill(
-              hidden ? "Категория скрыта" : x.available === false ? "Скрыто" : "На сайте",
+              hidden ? "Категория скрыта" : x.available === false ? "Стоп-категория" : "На сайте",
               !hidden && x.available !== false
             ) +
+            categoryControls +
             edit(menu ? "dish" : "category", x.id) +
             del("deleteProduct", x.id)
         )
@@ -1082,9 +1089,20 @@ actions.category = (id) => {
     id ? "Изменить категорию" : "Новая категория",
     input("name", "Название", c.name, "text", 'required maxlength="60"') +
       position(c) +
-      checkbox("available", "Показывать на сайте", c.available !== false),
+      checkbox("available", "Показывать на сайте (снимите галочку, чтобы включить стоп-категорию)", c.available !== false),
     (d) => mutate("categories", { ...d, id, available: !!d.available }, state.revision)
   );
+};
+actions.categoryMove = async (id, button) => {
+  const direction = Number(button.dataset.direction);
+  const ordered = state.categories.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0));
+  const index = ordered.findIndex((item) => String(item.id) === String(id));
+  const target = index + direction;
+  if (index < 0 || target < 0 || target >= ordered.length) return;
+  [ordered[index], ordered[target]] = [ordered[target], ordered[index]];
+  await api("admin/categories/reorder", { ids: ordered.map((item) => item.id) }, state.revision);
+  toast("Порядок категорий сохранён");
+  await load();
 };
 actions.deleteProduct = (id) => {
   const isDish = tab === "menu";
