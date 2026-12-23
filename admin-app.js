@@ -1040,7 +1040,9 @@ function bookings() {
 }
 function products() {
   const menu = tab === "menu",
-    list = menu ? state.items : state.categories;
+    list = menu
+      ? state.items
+      : state.categories.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0));
   const toolbar = row(
     tabs({ menu: "Блюда · " + state.items.length, categories: "Категории · " + state.categories.length }) +
       btn(menu ? "dish" : "category", menu ? "Добавить блюдо" : "Создать категорию", "Plus", "", "primary"),
@@ -1058,15 +1060,15 @@ function products() {
         : "Блюд в категории — " + state.items.filter((p) => p.cat === x.name).length;
       const categoryControls = !menu
         ? `<div class="category-order" role="group" aria-label="Порядок категории ${esc(x.name)}">
-            <button type="button" class="plain" data-action="categoryMove" data-id="${esc(x.id)}" data-direction="-1" title="Переместить выше" aria-label="Переместить ${esc(x.name)} выше" ${index === 0 ? "disabled" : ""}>${icon("ChevronUp")}</button>
-            <button type="button" class="plain" data-action="categoryMove" data-id="${esc(x.id)}" data-direction="1" title="Переместить ниже" aria-label="Переместить ${esc(x.name)} ниже" ${index === list.length - 1 ? "disabled" : ""}>${icon("ChevronDown")}</button>
+            <button type="button" class="category-move" data-action="categoryMove" data-id="${esc(x.id)}" data-direction="-1" title="Переместить выше" aria-label="Переместить ${esc(x.name)} выше" ${index === 0 ? "disabled" : ""}>↑ Вверх</button>
+            <button type="button" class="category-move" data-action="categoryMove" data-id="${esc(x.id)}" data-direction="1" title="Переместить ниже" aria-label="Переместить ${esc(x.name)} ниже" ${index === list.length - 1 ? "disabled" : ""}>↓ Вниз</button>
           </div>`
         : "";
       return filtered(
         x.cat || "",
         row(
           (menu ? thumb(x.img) : "") +
-            info(x.name, label + " · Порядок " + (x.sort || 0)) +
+            info(x.name, label) +
             (menu ? "<b>" + rub(x.price) + "</b>" : "") +
             pill(
               hidden ? "Категория скрыта" : x.available === false ? "Стоп-категория" : "На сайте",
@@ -1088,7 +1090,6 @@ actions.category = (id) => {
   popup(
     id ? "Изменить категорию" : "Новая категория",
     input("name", "Название", c.name, "text", 'required maxlength="60"') +
-      position(c) +
       checkbox("available", "Показывать на сайте (снимите галочку, чтобы включить стоп-категорию)", c.available !== false),
     (d) => mutate("categories", { ...d, id, available: !!d.available }, state.revision)
   );
