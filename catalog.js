@@ -295,14 +295,15 @@ module.exports = async function catalog({
       discount, cashback };
   }
   function publicReviews() {
-    return reviews.filter((item) => item.published !== false).map(({ id, name, rating, body, createdAt }) => ({ id, name, rating, body, createdAt }));
+    return reviews.filter((item) => item.published !== false).map(({ id, name, rating, body, image, createdAt }) => ({ id, name, rating, body, image: image || null, createdAt }));
   }
   async function submitReview(body) {
     const name = field(body?.name, 80, true);
     const text = field(body?.body, 1200, true);
     const rating = integer(body?.rating ?? 5);
     if (rating < 1 || rating > 5) fail(400, "Оценка должна быть от 1 до 5.");
-    const item = { id: id(), name, rating, body: text, createdAt: now(), published: true };
+    const image = photo(body?.image);
+    const item = { id: id(), name, rating, body: text, image, createdAt: now(), published: true };
     reviews = [item, ...reviews].slice(0, 500);
     if (db) await db.query("INSERT INTO makosh_site_content(content_key,content) VALUES('reviews',$1::jsonb) ON CONFLICT(content_key) DO UPDATE SET content=EXCLUDED.content,updated_at=NOW()", [JSON.stringify(reviews)]);
     writeJson(reviewsFile, reviews);
