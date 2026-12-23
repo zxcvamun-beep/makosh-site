@@ -4,11 +4,44 @@ const $ = (s) => document.querySelector(s),
   modal = $("dialog");
 const categoryDragStyle = document.createElement("style");
 categoryDragStyle.textContent = `
-.category-draggable { transition: background .15s, opacity .15s; }
-.category-draggable.category-dragging { opacity: .42; }
-.category-draggable.category-drop-target { outline: 2px dashed #9b8060; outline-offset: -2px; background: rgba(155,128,96,.08); }
-.category-drag-handle { display:inline-flex; align-items:center; justify-content:center; width:30px; min-width:30px; height:36px; margin-right:8px; color:#8b8177; font-size:25px; line-height:1; cursor:grab; user-select:none; touch-action:none; }
-.category-drag-handle:active { cursor:grabbing; }
+.category-draggable {
+  position: relative;
+  cursor: grab;
+  border-radius: 14px;
+  transition: background .18s ease, box-shadow .18s ease, opacity .18s ease, transform .18s ease;
+}
+.category-draggable:hover {
+  background: rgba(155,128,96,.055);
+  box-shadow: 0 3px 14px rgba(49,38,25,.055);
+}
+.category-draggable:active { cursor: grabbing; }
+.category-draggable > * { cursor: inherit; }
+.category-draggable button, .category-draggable a, .category-draggable input,
+.category-draggable select, .category-draggable [role="button"] { cursor: pointer; }
+.category-draggable.category-dragging {
+  opacity: .48;
+  transform: scale(.985);
+  box-shadow: 0 8px 24px rgba(49,38,25,.12);
+}
+.category-draggable.category-drop-target {
+  background: rgba(155,128,96,.075);
+  box-shadow: inset 0 0 0 1px rgba(155,128,96,.18);
+}
+.category-draggable.category-drop-before::before,
+.category-draggable.category-drop-after::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  height: 3px;
+  border-radius: 4px;
+  background: #9b8060;
+  box-shadow: 0 0 0 3px rgba(155,128,96,.12);
+  pointer-events: none;
+  z-index: 3;
+}
+.category-draggable.category-drop-before::before { top: -2px; }
+.category-draggable.category-drop-after::after { bottom: -2px; }
 `;
 document.head.appendChild(categoryDragStyle);
 let draggedCategoryId = null;
@@ -974,9 +1007,9 @@ content.addEventListener("change", (e) => {
 });
 
 content.addEventListener("dragstart", (e) => {
-  const handle = e.target.closest(".category-drag-handle");
-  const item = handle?.closest(".category-draggable");
-  if (!item) { e.preventDefault(); return; }
+  const item = e.target.closest(".category-draggable");
+  const interactive = e.target.closest("button, a, input, select, textarea, [role='button']");
+  if (!item || interactive) { e.preventDefault(); return; }
   draggedCategoryId = item.dataset.categoryId;
   item.classList.add("category-dragging");
   e.dataTransfer.effectAllowed = "move";
@@ -987,8 +1020,12 @@ content.addEventListener("dragover", (e) => {
   if (!target || !draggedCategoryId || target.dataset.categoryId === draggedCategoryId) return;
   e.preventDefault();
   e.dataTransfer.dropEffect = "move";
-  content.querySelectorAll(".category-drop-target").forEach((el) => el.classList.remove("category-drop-target"));
-  target.classList.add("category-drop-target");
+  content.querySelectorAll(".category-drop-target, .category-drop-before, .category-drop-after").forEach((el) =>
+    el.classList.remove("category-drop-target", "category-drop-before", "category-drop-after")
+  );
+  const rect = target.getBoundingClientRect();
+  const after = e.clientY > rect.top + rect.height / 2;
+  target.classList.add("category-drop-target", after ? "category-drop-after" : "category-drop-before");
 });
 content.addEventListener("drop", async (e) => {
   const target = e.target.closest(".category-draggable");
@@ -998,10 +1035,11 @@ content.addEventListener("drop", async (e) => {
   const from = ordered.findIndex((item) => String(item.id) === String(draggedCategoryId));
   const to = ordered.findIndex((item) => String(item.id) === String(target.dataset.categoryId));
   if (from < 0 || to < 0) return;
-  const [moved] = ordered.splice(from, 1);
   const rect = target.getBoundingClientRect();
-  const insertAt = e.clientY > rect.top + rect.height / 2 ? to + (from < to ? 0 : 1) : to - (from < to ? 1 : 0);
-  ordered.splice(Math.max(0, Math.min(ordered.length, insertAt)), 0, moved);
+  const insertAfter = e.clientY > rect.top + rect.height / 2;
+  const [moved] = ordered.splice(from, 1);
+  const targetIndex = ordered.findIndex((item) => String(item.id) === String(target.dataset.categoryId));
+  ordered.splice(targetIndex + (insertAfter ? 1 : 0), 0, moved);
   try {
     await api("admin/categories/reorder", { ids: ordered.map((item) => item.id) }, state.revision);
     toast("Порядок категорий сохранён");
@@ -1010,7 +1048,9 @@ content.addEventListener("drop", async (e) => {
 });
 content.addEventListener("dragend", () => {
   draggedCategoryId = null;
-  content.querySelectorAll(".category-dragging, .category-drop-target").forEach((el) => el.classList.remove("category-dragging", "category-drop-target"));
+  content.querySelectorAll(".category-dragging, .category-drop-target, .category-drop-before, .category-drop-after").forEach((el) =>
+    el.classList.remove("category-dragging", "category-drop-target", "category-drop-before", "category-drop-after")
+  );
 });
 
 content.addEventListener("click", (e) => {
@@ -1108,9 +1148,7 @@ function products() {
       const label = menu
         ? [x.cat, x.tag].filter(Boolean).join(" · ")
         : "Блюд в категории — " + state.items.filter((p) => p.cat === x.name).length;
-      const categoryControls = !menu
-        ? `<span class="category-drag-handle" draggable="true" title="Зажмите и перетащите категорию" aria-label="Перетащить категорию">⠿</span>`
-        : "";
+      const categoryControls = "";
       const body = row(
         (menu ? thumb(x.img) : "") +
           info(x.name, label) +
@@ -1125,7 +1163,7 @@ function products() {
       );
       return menu
         ? filtered(x.cat || "", body)
-        : `<div data-filter="${esc(x.name)}" class="item category-draggable" data-category-id="${esc(x.id)}">${body}</div>`;
+        : `<div data-filter="${esc(x.name)}" class="item category-draggable" draggable="true" data-category-id="${esc(x.id)}" title="Зажмите строку категории и перетащите её на нужное место">${body}</div>`;
     })
     .join("");
   return stack(toolbar, filters("Найти по названию", menu ? choices : null), card(rows + noMatch));
