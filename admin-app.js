@@ -6,42 +6,61 @@ const categoryDragStyle = document.createElement("style");
 categoryDragStyle.textContent = `
 .category-draggable {
   position: relative;
-  cursor: grab;
+  display: block;
+  margin: 10px 0;
+  padding: 9px 12px;
+  border: 1px solid rgba(115, 99, 80, .13);
   border-radius: 14px;
-  transition: background .18s ease, box-shadow .18s ease, opacity .18s ease, transform .18s ease;
+  background: #fff;
+  cursor: grab;
+  transition: background .18s ease, border-color .18s ease, box-shadow .18s ease, opacity .18s ease, transform .18s ease;
 }
 .category-draggable:hover {
-  background: rgba(155,128,96,.055);
-  box-shadow: 0 3px 14px rgba(49,38,25,.055);
+  background: #fffdfa;
+  border-color: rgba(155,128,96,.34);
+  box-shadow: 0 4px 15px rgba(49,38,25,.07);
 }
 .category-draggable:active { cursor: grabbing; }
-.category-draggable > * { cursor: inherit; }
 .category-draggable button, .category-draggable a, .category-draggable input,
 .category-draggable select, .category-draggable [role="button"] { cursor: pointer; }
 .category-draggable.category-dragging {
-  opacity: .48;
-  transform: scale(.985);
-  box-shadow: 0 8px 24px rgba(49,38,25,.12);
+  opacity: .28;
+  border: 1px dashed rgba(155,128,96,.55);
+  background: rgba(155,128,96,.06);
+  box-shadow: none;
 }
 .category-draggable.category-drop-target {
-  background: rgba(155,128,96,.075);
-  box-shadow: inset 0 0 0 1px rgba(155,128,96,.18);
+  background: rgba(155,128,96,.07);
+  border-color: rgba(155,128,96,.42);
+  box-shadow: inset 0 0 0 1px rgba(155,128,96,.12);
 }
 .category-draggable.category-drop-before::before,
 .category-draggable.category-drop-after::after {
   content: "";
   position: absolute;
-  left: 14px;
-  right: 14px;
-  height: 3px;
-  border-radius: 4px;
+  left: 10px;
+  right: 10px;
+  height: 4px;
+  border-radius: 5px;
   background: #9b8060;
-  box-shadow: 0 0 0 3px rgba(155,128,96,.12);
+  box-shadow: 0 0 0 4px rgba(155,128,96,.13);
   pointer-events: none;
-  z-index: 3;
+  z-index: 4;
 }
-.category-draggable.category-drop-before::before { top: -2px; }
-.category-draggable.category-drop-after::after { bottom: -2px; }
+.category-draggable.category-drop-before::before { top: -7px; }
+.category-draggable.category-drop-after::after { bottom: -7px; }
+.category-drag-preview {
+  box-sizing: border-box !important;
+  padding: 12px 16px !important;
+  border: 1px solid rgba(155,128,96,.42) !important;
+  border-radius: 15px !important;
+  background: #fff !important;
+  box-shadow: 0 16px 38px rgba(35,28,20,.2) !important;
+  opacity: 1 !important;
+  transform: rotate(1deg) scale(1.015) !important;
+  cursor: grabbing !important;
+}
+.category-drag-preview * { pointer-events: none !important; }
 `;
 document.head.appendChild(categoryDragStyle);
 let draggedCategoryId = null;
@@ -1006,6 +1025,7 @@ content.addEventListener("change", (e) => {
   if (page === "adminSettings" && e.target.closest(".settings-editor-form")) refreshSettingsPreview();
 });
 
+let categoryDragPreview = null;
 content.addEventListener("dragstart", (e) => {
   const item = e.target.closest(".category-draggable");
   const interactive = e.target.closest("button, a, input, select, textarea, [role='button']");
@@ -1014,6 +1034,25 @@ content.addEventListener("dragstart", (e) => {
   item.classList.add("category-dragging");
   e.dataTransfer.effectAllowed = "move";
   e.dataTransfer.setData("text/plain", draggedCategoryId);
+
+  // Native drag preview mirrors the complete category card, including its title,
+  // description, status and action icons.
+  categoryDragPreview = item.cloneNode(true);
+  categoryDragPreview.classList.remove("category-dragging", "category-drop-target");
+  categoryDragPreview.classList.add("category-drag-preview");
+  const bounds = item.getBoundingClientRect();
+  categoryDragPreview.style.width = `${bounds.width}px`;
+  categoryDragPreview.style.position = "fixed";
+  categoryDragPreview.style.left = "-10000px";
+  categoryDragPreview.style.top = "0";
+  categoryDragPreview.style.margin = "0";
+  categoryDragPreview.style.pointerEvents = "none";
+  document.body.appendChild(categoryDragPreview);
+  e.dataTransfer.setDragImage(categoryDragPreview, Math.min(42, bounds.width / 2), Math.min(28, bounds.height / 2));
+  requestAnimationFrame(() => {
+    categoryDragPreview?.remove();
+    categoryDragPreview = null;
+  });
 });
 content.addEventListener("dragover", (e) => {
   const target = e.target.closest(".category-draggable");
@@ -1047,6 +1086,8 @@ content.addEventListener("drop", async (e) => {
   } catch (err) { error(err); }
 });
 content.addEventListener("dragend", () => {
+  categoryDragPreview?.remove();
+  categoryDragPreview = null;
   draggedCategoryId = null;
   content.querySelectorAll(".category-dragging, .category-drop-target, .category-drop-before, .category-drop-after").forEach((el) =>
     el.classList.remove("category-dragging", "category-drop-target", "category-drop-before", "category-drop-after")
@@ -1163,7 +1204,7 @@ function products() {
       );
       return menu
         ? filtered(x.cat || "", body)
-        : `<div data-filter="${esc(x.name)}" class="item category-draggable" draggable="true" data-category-id="${esc(x.id)}" title="Зажмите строку категории и перетащите её на нужное место">${body}</div>`;
+        : `<div data-filter="${esc(x.name)}" class="item category-draggable" draggable="true" data-category-id="${esc(x.id)}" title="Зажмите карточку категории и перетащите её на нужное место">${body}</div>`;
     })
     .join("");
   return stack(toolbar, filters("Найти по названию", menu ? choices : null), card(rows + noMatch));
