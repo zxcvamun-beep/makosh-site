@@ -192,6 +192,7 @@ let token = "",
   orderId = "",
   userTurnoverPeriod = "month",
   ordersTab = "work",
+  newsTab = "published",
   clientTab = "info",
   clientAction = "";
 const admin = () => me?.role === "admin";
@@ -327,6 +328,12 @@ const actions = {
   },
   orderTab: (id) => {
     ordersTab = id === "archive" ? "archive" : "work";
+    paint();
+  },
+  newsTab: (id) => {
+    newsTab = id === "drafts" ? "drafts" : "published";
+    term = "";
+    filter = "";
     paint();
   },
   orderSettings: async () => {
@@ -1335,12 +1342,12 @@ actions.drop = (_, b) => b.closest(".modifier").remove();
 actions.extra = () => $("#modifiers").insertAdjacentHTML("beforeend", modifier());
 function photo(value, kind = "menu") {
   const guidance = kind === "news"
-    ? "Для ПК рекомендуемый размер 1200×675 px (16:9). После загрузки сайт автоматически создаст оптимизированную мобильную версию 720×405 px."
+    ? "Для ПК рекомендуемый размер 1200×675 px (16:9). Вставьте прямую ссылку на изображение или загрузите файл. Сайт сохранит полное изображение без обрезки."
     : "Рекомендуем фото 800×800 пикселей. Загрузите один файл. Для телефона сайт автоматически подготовит уменьшенное фото, на компьютере покажет полную версию.";
   return stack(
     row(
       thumb(value) +
-        `<div class="fill">${input("url", "Ссылка HTTPS или путь assets/", value?.startsWith("data:") ? "" : value, "text", 'maxlength="2048"')}</div>`
+        `<div class="fill">${input("url", "Ссылка на фото", value?.startsWith("data:") ? "" : value, "text", 'maxlength="2048"')}</div>`
     ),
     '<label>Загрузить фото до 4 МБ<input type="file" name="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>',
     `<small class="image-guidance">${guidance}</small>`,
@@ -1397,17 +1404,17 @@ async function responsiveNewsImages(file) {
     const source = await read(file);
     return { image: source, mobileImage: source };
   }
-  const make = (width, height) => new Promise((resolve) => {
+  const make = (maxEdge) => new Promise((resolve) => {
+    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");
-    canvas.width = width; canvas.height = height;
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const context = canvas.getContext("2d");
-    const scale = Math.max(width / bitmap.width, height / bitmap.height);
-    const drawWidth = bitmap.width * scale, drawHeight = bitmap.height * scale;
-    context.drawImage(bitmap, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
-    canvas.toBlob((blob) => resolve(blob), "image/webp", .84);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob((blob) => resolve(blob), "image/webp", .92);
   });
   try {
-    const [desktop, mobile] = await Promise.all([make(1200, 675), make(720, 405)]);
+    const [desktop, mobile] = await Promise.all([make(1800), make(900)]);
     bitmap.close?.();
     return { image: await read(desktop || file), mobileImage: await read(mobile || file) };
   } catch (_) {
@@ -1475,28 +1482,27 @@ actions.dish = (id) => {
   );
 };
 function news() {
+  const items = Array.isArray(state.items) ? state.items : [];
+  const published = items.filter((item) => item.published !== false);
+  const drafts = items.filter((item) => item.published === false);
+  const groups = { published, drafts };
+  const current = newsTab === "drafts" ? "drafts" : "published";
+  const visible = groups[current];
+  const tabsMarkup = `<div class="orders-page-tabs news-page-tabs" role="tablist" aria-label="Группы новостей"><button type="button" data-action="newsTab" data-id="published" class="${current === "published" ? "selected" : ""}">Опубликованные <span>${published.length}</span></button><button type="button" data-action="newsTab" data-id="drafts" class="${current === "drafts" ? "selected" : ""}">Черновики <span>${drafts.length}</span></button></div>`;
+  const rows = visible.map((x) => {
+    const source = img(x.image);
+    const media = source
+      ? `<div class="news-admin-media"><img src="${source}" alt="" loading="lazy"></div>`
+      : `<div class="news-admin-media news-admin-media-empty">Фото не добавлено</div>`;
+    return filtered(
+      current,
+      `<article class="news-admin-card">${media}<div class="news-admin-card-content"><div class="news-admin-card-head"><div><h3>${esc(x.title)}</h3><div class="meta">${esc(date(x.createdAt))} · ${esc(x.author || "")}</div></div>${pill(x.published === false ? "Черновик" : "Опубликовано", x.published !== false)}</div><p class="text">${esc(x.body)}</p><div class="news-admin-card-actions">${edit("news", x.id)}${del("deleteNews", x.id)}</div></div></article>`
+    );
+  }).join("");
   return stack(
-    row(
-      filters("Поиск по новостям", { "": "Все новости", yes: "Опубликованы", no: "Черновики" }) +
-        btn("news", "Создать новость", "Plus", "", "primary"),
-      "spread"
-    ),
-    card(
-      state.items
-        .map((x) =>
-          filtered(
-            x.published === false ? "no" : "yes",
-            row(
-              thumb(x.image) +
-                info(x.title, date(x.createdAt) + " · " + x.author) +
-                pill(x.published === false ? "Черновик" : "Опубликовано", x.published !== false) +
-                edit("news", x.id) +
-                del("deleteNews", x.id)
-            ) + `<p class="text">${esc(x.body)}</p>`
-          )
-        )
-        .join("") + noMatch
-    )
+    tabsMarkup,
+    row(filters("Поиск по новостям") + btn("news", "Создать новость", "Plus", "", "primary"), "spread"),
+    card((rows || empty(current === "drafts" ? "Черновиков пока нет" : "Опубликованных новостей пока нет", "Newspaper")) + (rows ? noMatch : ""), "news-admin-list")
   );
 }
 actions.deleteNews = (id) =>
