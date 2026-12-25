@@ -55,6 +55,39 @@ function create({
     contactHours: "Ежедневно · 10:00–22:00",
     bookingHint: "Для подтверждения позвоните по номеру +7 999 694-83-88.",
   };
+  const defaultWorkingHours = () => ({
+    alwaysOpen: false,
+    days: Array.from({ length: 7 }, () => ({ enabled: true, open: "10:00", close: "22:00" })),
+  });
+  const normalizeTime = (value, fallback) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || "")) ? String(value) : fallback;
+  const normalizeWorkingHours = (value) => {
+    const fallback = defaultWorkingHours();
+    const raw = value && typeof value === "object" ? value : {};
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const day = raw.days?.[index] && typeof raw.days[index] === "object" ? raw.days[index] : {};
+      return {
+        enabled: day.enabled !== false,
+        open: normalizeTime(day.open, fallback.days[index].open),
+        close: normalizeTime(day.close, fallback.days[index].close),
+      };
+    });
+    return { alwaysOpen: raw.alwaysOpen === true, days };
+  };
+  const normalizeStatusColors = (value, previous = {}) => {
+    const raw = value && typeof value === "object" ? value : {};
+    const valid = (candidate, fallback) => /^#[0-9a-f]{6}$/i.test(String(candidate || "")) ? String(candidate) : fallback;
+    return {
+      in_progress: {
+        background: valid(raw.in_progress?.background, previous.in_progress?.background || "#e8def8"),
+        color: valid(raw.in_progress?.color, previous.in_progress?.color || "#67459a"),
+      },
+      delivering: {
+        background: valid(raw.delivering?.background, previous.delivering?.background || "#d8edf0"),
+        color: valid(raw.delivering?.color, previous.delivering?.color || "#246978"),
+      },
+    };
+  };
+  const normalizeOrderSound = (value, fallback = "classic") => ["classic", "chime", "alert"].includes(String(value)) ? String(value) : fallback;
   const contentField = (value, max = 5000) => field(value, max);
   const contentImage = (value) => {
     const image = contentField(value, 5700000);
@@ -115,6 +148,9 @@ function create({
     }
     return {
       ...current,
+      orderSound: normalizeOrderSound(current.orderSound),
+      statusColors: normalizeStatusColors(current.statusColors),
+      workingHours: normalizeWorkingHours(current.workingHours),
       birthdayBonusEnabled: current.birthdayBonusEnabled !== false,
       birthdayMailEnabled: current.birthdayMailEnabled === true,
       birthdayLeadDays: Number.isInteger(current.birthdayLeadDays) && current.birthdayLeadDays >= 0 && current.birthdayLeadDays <= 365 ? current.birthdayLeadDays : 0,
@@ -178,9 +214,15 @@ function create({
         check(req, rev);
         if (typeof b.acceptOrders !== "boolean") fail(400, "Укажите режим заказов.");
         const previous = current.content || {};
+        const orderSound = normalizeOrderSound(b.orderSound, current.orderSound);
+        const statusColors = normalizeStatusColors(b.statusColors, current.statusColors);
+        const workingHours = normalizeWorkingHours(b.workingHours ?? current.workingHours);
         await state.write("settings", {
           notice: field(b.notice, 300),
           acceptOrders: b.acceptOrders,
+          orderSound,
+          statusColors,
+          workingHours,
           ...schedule(current),
           content: normalizeContent(b.content, previous),
         });

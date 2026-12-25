@@ -1080,3 +1080,22 @@ summary {
   .settings-preview-hero { aspect-ratio: 4 / 3; }
   .settings-preview-loyalty img { aspect-ratio: 3 / 2; }
 }
+
+.orders-page-tabs { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+.orders-page-tabs button { border:1px solid var(--ob-line); border-radius:10px; padding:10px 15px; color:var(--ob-green); background:#fff; font-weight:650; cursor:pointer; }
+.orders-page-tabs button.selected { color:#fff; border-color:var(--ob-green); background:var(--ob-green); }
+.orders-page-tabs button span { display:inline-block; min-width:1.35em; margin-left:5px; }
+.orders-page-tabs .order-settings-button { margin-left:auto; background:#f6f8f4; }
+.order-settings-tabs { display:flex; gap:8px; margin-bottom:16px; border-bottom:1px solid var(--ob-line); }
+.order-settings-tabs button { border:0; border-bottom:2px solid transparent; padding:10px 12px; color:var(--ob-muted); background:transparent; cursor:pointer; }
+.order-settings-tabs button.selected { color:var(--ob-green); border-bottom-color:var(--ob-green); font-weight:700; }
+.order-settings-form h3 { margin:8px 0 16px; }
+.settings-status-list { margin-top:18px; padding-top:14px; border-top:1px solid var(--ob-line); }
+.settings-status-list h4 { margin:0; }
+.settings-status-row { display:grid; grid-template-columns:1fr 48px 48px; align-items:center; gap:10px; padding:9px 0; border-top:1px solid #edf0ed; }
+.settings-status-row input[type=color] { width:42px; height:30px; padding:2px; border:1px solid var(--ob-line); border-radius:6px; background:#fff; }
+.working-days { display:grid; gap:8px; margin-top:16px; }
+.working-day-row { display:grid; grid-template-columns:minmax(120px,1fr) 112px 14px 112px; align-items:center; gap:8px; }
+.working-day-row .check { margin:0; }
+.working-day-row input[type=time] { width:100%; padding:8px; border:1px solid var(--ob-line); border-radius:7px; color:var(--ob-green); background:#fff; }
+@media (max-width:600px) { .orders-page-tabs .order-settings-button { margin-left:0; } .working-day-row { grid-template-columns:1fr 95px 10px 95px; } .settings-status-row { grid-template-columns:1fr 44px 44px; } }

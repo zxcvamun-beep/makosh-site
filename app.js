@@ -127,7 +127,8 @@ let token = "",
   busy = false,
   period = "month",
   profileId = "",
-  userTurnoverPeriod = "month";
+  userTurnoverPeriod = "month",
+  ordersTab = "work";
 const admin = () => me?.role === "admin";
 const allowed = ([, , , role]) => admin() || role === "*" || role === me?.role;
 const api = async (path, body, revision, method = body ? "POST" : "GET") => {
@@ -259,6 +260,30 @@ const actions = {
     filter = "";
     paint();
   },
+  orderTab: (id) => {
+    ordersTab = id === "archive" ? "archive" : "work";
+    paint();
+  },
+  orderSettings: async () => {
+    const config = await get("settings");
+    const hours = config.workingHours || { alwaysOpen: true, days: Array.from({ length: 7 }, () => ({ enabled: true, open: "10:00", close: "22:00" })) };
+    const colors = config.statusColors || {};
+    const days = ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"];
+    const dayRows = days.map((name, index) => {
+      const day = hours.days?.[index] || { enabled: true, open: "10:00", close: "22:00" };
+      return `<div class="working-day-row"><label class="check"><input type="checkbox" name="day-${index}-enabled" ${day.enabled !== false ? "checked" : ""}>${name}</label><input type="time" name="day-${index}-open" value="${esc(day.open)}" aria-label="${name}: открытие"><span>—</span><input type="time" name="day-${index}-close" value="${esc(day.close)}" aria-label="${name}: закрытие"></div>`;
+    }).join("");
+    const body = `<div class="order-settings-tabs"><button type="button" class="selected" data-order-settings-tab="main">Основные</button><button type="button" data-order-settings-tab="hours">Время работы</button></div><section class="order-settings-form" data-order-settings-panel="main"><h3>Основные</h3>${checkbox("acceptOrders", "Принимать заказы", config.acceptOrders)}<label>Звук нового заказа<select name="orderSound">${options({ classic: "Классический", chime: "Колокольчик", alert: "Тревожный сигнал" }, config.orderSound || "classic")}</select></label><div class="settings-status-list"><h4>Статусы заказов</h4><p class="hint">Статусы видны клиенту в личном кабинете.</p><div class="settings-status-row"><span>В работе</span><input type="color" name="inProgressBackground" value="${esc(colors.in_progress?.background || "#e8def8")}"><input type="color" name="inProgressColor" value="${esc(colors.in_progress?.color || "#67459a")}"></div><div class="settings-status-row"><span>В доставке</span><input type="color" name="deliveringBackground" value="${esc(colors.delivering?.background || "#d8edf0")}"><input type="color" name="deliveringColor" value="${esc(colors.delivering?.color || "#246978")}"></div></div></section><section data-order-settings-panel="hours" hidden><h3>Время работы</h3>${checkbox("alwaysOpen", "Круглосуточно", hours.alwaysOpen)}<div class="working-days">${dayRows}</div><p class="hint">В нерабочее время оформление заказа будет закрыто. Модуль заказов останется включённым.</p></section></div>`;
+    popup("Настройки заказов", body, async (data, form) => {
+      const nextHours = { alwaysOpen: form.elements.alwaysOpen.checked, days: days.map((_, index) => ({ enabled: form.elements[`day-${index}-enabled`].checked, open: form.elements[`day-${index}-open`].value, close: form.elements[`day-${index}-close`].value })) };
+      await mutate("settings", { notice: config.notice || "", acceptOrders: form.elements.acceptOrders.checked, orderSound: form.elements.orderSound.value, statusColors: { in_progress: { background: form.elements.inProgressBackground.value, color: form.elements.inProgressColor.value }, delivering: { background: form.elements.deliveringBackground.value, color: form.elements.deliveringColor.value } }, workingHours: nextHours, content: config.content || {} }, config.revision);
+      orderBell.setSound(form.elements.orderSound.value);
+    }, "Сохранить");
+    modal.querySelectorAll("[data-order-settings-tab]").forEach((button) => button.onclick = () => {
+      modal.querySelectorAll("[data-order-settings-tab]").forEach((item) => item.classList.toggle("selected", item === button));
+      modal.querySelectorAll("[data-order-settings-panel]").forEach((panel) => panel.hidden = panel.dataset.orderSettingsPanel !== button.dataset.orderSettingsTab);
+    });
+  },
 };
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-action]");
@@ -282,15 +307,23 @@ $("#hamb").innerHTML = icon("Menu");
 $("#hamb").onclick = () => $("#shell").classList.add("open");
 $("#veil").onclick = () => $("#shell").classList.remove("open");
 $("nav").onclick = $("#veil").onclick;
-function makeOrderTone(rate) {
-  const pcm = new Float32Array(Math.round(rate * 1.08));
-  // Два коротких импульса и более длинный ответ.
-  for (const [at, hz, duration] of [[0, 987.77, .135], [.205, 987.77, .135], [.425, 1318.51, .28]]) {
+function makeOrderTone(rate, style = "classic") {
+  const patterns = {
+    classic: [[0, 987.77, .135], [.205, 987.77, .135], [.425, 1318.51, .28]],
+    chime: [[0, 659.25, .22], [.26, 987.77, .34], [.64, 1318.51, .48]],
+    alert: [[0, 740, .18], [.22, 740, .18], [.44, 740, .18], [.66, 1046.5, .28]],
+  };
+  const notes = patterns[style] || patterns.classic;
+  const length = Math.max(1.08, ...notes.map(([at, , duration]) => at + duration + .24));
+  const pcm = new Float32Array(Math.round(rate * length));
+  for (const [at, hz, duration] of notes) {
     for (let i = 0; i < (duration + .24) * rate; i++) {
+      const index = Math.round(at * rate) + i;
+      if (index >= pcm.length) break;
       const t = i / rate, phase = 2 * Math.PI * hz * t;
       const envelope = Math.min(1, t / .006) * (.71 + .29 * Math.exp(-t * 35)) *
         Math.exp(-Math.max(0, t - duration) * 32);
-      pcm[Math.round(at * rate) + i] += envelope * (
+      pcm[index] += envelope * (
         .55 * Math.sin(phase) + .13 * Math.sin(phase * 2) +
         .07 * Math.sin(phase * 3) + .08 * Math.sin(phase * .5)
       );
@@ -341,14 +374,18 @@ function normalizeOrderData(raw) {
 
 function createOrderBell(read, message, refresh) {
   const key = "makosh:order-audio:v1";
-  let context, buffer, source, muted = false, previous, previousLatest, timer, generation = 0;
-  let active = false, offline = false;
+  const soundKey = "makosh:order-sound:v1";
+  let context, buffer, source, muted = false, sound = "classic", previous, previousLatest, timer, ringTimer, generation = 0;
+  let active = false, offline = false, ringingId = null;
   const controls = document.createElement("div");
   controls.className = "order-bell";
   controls.innerHTML = '<button type="button" class="bell-switch"></button><button type="button" class="bell-test">Проверить</button>';
   const [toggle, test] = controls.querySelectorAll("button");
   function setting() {
-    try { muted = localStorage.getItem(key) === "off"; } catch {}
+    try {
+      muted = localStorage.getItem(key) === "off";
+      if (["classic", "chime", "alert"].includes(localStorage.getItem(soundKey))) sound = localStorage.getItem(soundKey);
+    } catch {}
   }
   setting();
   function draw() {
@@ -364,7 +401,7 @@ function createOrderBell(read, message, refresh) {
         const Audio = window.AudioContext || window.webkitAudioContext;
         context = new Audio();
         context.onstatechange = draw;
-        const samples = makeOrderTone(context.sampleRate);
+        const samples = makeOrderTone(context.sampleRate, sound);
         buffer = context.createBuffer(1, samples.length, context.sampleRate);
         buffer.copyToChannel(samples, 0);
       }
@@ -382,6 +419,24 @@ function createOrderBell(read, message, refresh) {
       source.start();
       return true;
     } catch { return false; }
+  }
+  function stopRinging() {
+    ringingId = null;
+    clearInterval(ringTimer);
+    ringTimer = null;
+    source?.stop();
+    source = null;
+  }
+  function startRinging(id) {
+    if (!id || muted || !active) return;
+    ringingId = String(id);
+    clearInterval(ringTimer);
+    const ring = () => {
+      if (!active || muted || !ringingId || context?.state !== "running") return;
+      play();
+    };
+    ring();
+    ringTimer = setInterval(ring, 1600);
   }
   function prime() {
     if (!muted) prepare();
@@ -410,10 +465,23 @@ function createOrderBell(read, message, refresh) {
     if (muted) source?.stop();
     draw();
   });
+  function setSound(value) {
+    if (!["classic", "chime", "alert"].includes(String(value))) return;
+    sound = String(value);
+    try { localStorage.setItem(soundKey, sound); } catch {}
+    source?.stop();
+    context = null;
+    buffer = null;
+    if (active && !muted) prepare();
+  }
+  function acknowledge(id) {
+    if (!id || !ringingId || String(id) === String(ringingId)) stopRinging();
+  }
   async function check(version) {
     if (!active || version !== generation) return;
     try {
-      const { total, latest } = await read();
+      const { total, latest, orderSound } = await read();
+      if (orderSound && orderSound !== sound) setSound(orderSound);
       if (!active || version !== generation) return;
       if (!Number.isSafeInteger(total) || total < 0) throw Error();
       const delta = previous == null ? 0 : total - previous;
@@ -423,16 +491,7 @@ function createOrderBell(read, message, refresh) {
       offline = false;
       if (delta > 0 || latestChanged) {
         const label = delta === 1 ? "Новый заказ № " + String(latest).slice(0, 8) : "Новых заказов — " + delta;
-        const ring = () => {
-          if (!active || version !== generation || muted || context?.state !== "running") return;
-          // Не повторяем сигнал во второй вкладке того же браузера.
-          try { if (localStorage.getItem(key + ":last") === latest) return; } catch {}
-          if (play()) {
-            try { localStorage.setItem(key + ":last", latest); } catch {}
-          }
-        };
-        if (navigator.locks) navigator.locks.request(key, ring).catch(ring);
-        else ring();
+        if (latest != null) startRinging(latest);
         message(label + (!muted && context?.state !== "running" ? " · Нажмите «Включить звук»" : ""));
         refresh();
       }
@@ -449,9 +508,8 @@ function createOrderBell(read, message, refresh) {
     previous = undefined;
     previousLatest = undefined;
     clearTimeout(timer);
+    stopRinging();
     controls.remove();
-    source?.stop();
-    source = null;
   }
   function start(container) {
     container.append(controls);
@@ -461,7 +519,7 @@ function createOrderBell(read, message, refresh) {
     draw();
     check(++generation);
   }
-  return { start, stop, prime };
+  return { start, stop, prime, acknowledge, setSound };
 }
 
 const orderBell = createOrderBell(
@@ -475,7 +533,7 @@ const orderBell = createOrderBell(
     }
     if (Number.isSafeInteger(raw?.total)) return raw;
     const normalized = normalizeOrderData(raw);
-    return { total: normalized.orders.length, latest: normalized.orders[0]?.id || null };
+    return { total: normalized.orders.length, latest: normalized.orders[0]?.id || null, orderSound: raw?.orderSound };
   },
   toast,
   () => {
@@ -552,6 +610,7 @@ function route() {
   tab = "menu";
   boardView = "active";
   boardLimit = 50;
+  ordersTab = "work";
   const hash = location.hash.slice(1);
   profileId = hash.startsWith("adminUser/") ? decodeURIComponent(hash.slice("adminUser/".length)) : "";
   if (!profileId) userTurnoverPeriod = "month";
@@ -964,6 +1023,11 @@ content.addEventListener("change", (e) => {
 });
 
 content.addEventListener("click", (e) => {
+  const ticket = e.target.closest(".ob-ticket[data-order]");
+  if (ticket && !e.target.closest("button, select, summary, details")) {
+    actions.order(ticket.dataset.order);
+    return;
+  }
   const promo = e.target.closest("[data-dashboard-action]");
   if (promo) {
     toast("Раздел продвижения будет доступен после подключения интеграции.");
@@ -992,6 +1056,7 @@ content.addEventListener("change", async (e) => {
   }
   const select = e.target.closest(".ob select");
   if (!select || boardSaving) return;
+  orderBell.acknowledge(select.closest("[data-order]")?.dataset.order);
   const payload = boardChange(select);
   if (!payload) return;
   const session = token;
@@ -1363,25 +1428,21 @@ function checkButton(name) {
     '<div class="hint" aria-live="polite" hidden></div>';
 }
 function orders() {
-  // The orders endpoint returns the board object with counts and period totals.
-  // Render the same operational view as the dashboard inside the Orders tab.
-  {
-    const data = normalizeOrderData(state.orders);
-    const clients = new Set(data.orders.map((order) => order.userId || order.userEmail).filter(Boolean)).size;
-    const overview = [
-      ["Активные заказы", boardTotal(data.counts, "active"), "ShoppingBag"],
-      ["Оборот", rub(data.site?.turnover || 0), "Banknote"],
-      ["Клиенты", clients, "Users"],
-    ];
-    return stack(
-      orderStatusShortcuts(data),
-      '<div class="ob-summary">' + stats(overview) + "</div>",
-      orderBoard(data, boardView, boardLimit, esc, true, false),
-      orderTable(data, "Текущие заказы"),
-      quickAccess()
-    );
+  const data = normalizeOrderData(state.orders);
+  const clients = new Set(data.orders.map((order) => order.userId || order.userEmail).filter(Boolean)).size;
+  const overview = [
+    [ordersTab === "work" ? "Заказы для работы" : "История заказов", ordersTab === "work" ? boardTotal(data.counts, "active") : data.orders.filter((order) => !["new", "in_progress", "delivering"].includes(order.status)).length, "ShoppingBag"],
+    ["Оборот", rub(data.site?.turnover || 0), "Banknote"],
+    ["Клиенты", clients, "Users"],
+  ];
+  const tabsMarkup = `<div class="orders-page-tabs" role="tablist"><button type="button" data-action="orderTab" data-id="work" class="${ordersTab === "work" ? "selected" : ""}">Для работы <span>${boardTotal(data.counts, "active")}</span></button><button type="button" data-action="orderTab" data-id="archive" class="${ordersTab === "archive" ? "selected" : ""}">Заказы <span>${data.orders.filter((order) => !["new", "in_progress", "delivering"].includes(order.status)).length}</span></button><button type="button" data-action="orderSettings" class="order-settings-button">Настройки</button></div>`;
+  if (ordersTab === "work") {
+    return stack(tabsMarkup, '<div class="ob-summary">' + stats(overview) + "</div>", orderBoard(data, "active", boardLimit, esc, true, false));
   }
+  const historyOrders = data.orders.filter((order) => !["new", "in_progress", "delivering"].includes(order.status));
+  return stack(tabsMarkup, '<div class="ob-summary">' + stats(overview) + "</div>", orderTable({ orders: historyOrders }, "История заказов"));
 }
+
 function operations() {
   const periods = { day: "День", week: "Неделя", month: "Месяц", halfyear: "Полгода", year: "Год" };
   const orders = Array.isArray(state.orders?.orders) ? state.orders.orders : [];
@@ -1408,6 +1469,7 @@ actions.booking = (id) => {
 };
 
 actions.order = (id) => {
+  orderBell.acknowledge(id);
   const source = page === "adminDashboard" || page === "adminOrders" || page === "adminOperations"
     ? state.orders.orders
     : page === "adminUser" ? state.orders : state.orders;

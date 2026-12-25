@@ -828,6 +828,31 @@ const server = http.createServer(async (req, res) => {
     else res.end();
   }
 });
+function ordersAreOpen(settings, now = new Date()) {
+  const schedule = settings?.workingHours;
+  if (!schedule || schedule.alwaysOpen === true) return true;
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Europe/Moscow", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(now);
+  const weekday = parts.find((part) => part.type === "weekday")?.value;
+  const dayIndex = { Sun: 6, Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5 }[weekday];
+  const day = schedule.days?.[dayIndex];
+  if (!day || day.enabled === false) return false;
+  const current = Number(parts.find((part) => part.type === "hour")?.value || 0) * 60 + Number(parts.find((part) => part.type === "minute")?.value || 0);
+  const toMinutes = (value) => { const match = /^(\d{2}):(\d{2})$/.exec(String(value || "")); return match ? Number(match[1]) * 60 + Number(match[2]) : null; };
+  const open = toMinutes(day.open), close = toMinutes(day.close);
+  if (open == null || close == null || open === close) return open === close && open === 0;
+  return close > open ? current >= open && current < close : current >= open || current < close;
+}
+
+function workingHoursMessage(settings) {
+  const schedule = settings?.workingHours;
+  if (!schedule || schedule.alwaysOpen === true) return "";
+  const labels = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+  const parts = (schedule.days || []).map((day, index) => day?.enabled !== false ? `${labels[index]} ${day.open}–${day.close}` : "").filter(Boolean);
+  return parts.length ? " Время работы: " + parts.join(", ") + "." : "";
+}
+
 function publicCmsContent() {
   const content = { ...(control.config().content || {}) };
   for (const [key, name] of [["heroImage", "hero"], ["loyaltyImage", "loyalty"]]) {
@@ -845,6 +870,7 @@ async function route(req, res, pathname) {
     const content = publicCmsContent();
     return send(res, 200, {
       ...config,
+      ordersOpen: ordersAreOpen(config),
       content,
       siteContent: content,
       mailEnabled: mail.enabled,
@@ -1471,6 +1497,7 @@ async function route(req, res, pathname) {
         return send(res, 401, { error: "Для оформления заказа зарегистрируйтесь или войдите в аккаунт." });
       const settings = control.config();
       if (!settings.acceptOrders) fail(409, "Приём заказов временно приостановлен.");
+      if (!ordersAreOpen(settings)) fail(409, "Сейчас заказы не принимаются." + workingHoursMessage(settings));
       const currentLoyalty = loyaltyForUser(sess.user, readOrders());
       const currentCertificate = currentLoyalty.currentId
         ? currentLoyalty.certificates.find((certificate) => String(certificate.id) === String(currentLoyalty.currentId))
@@ -1626,6 +1653,7 @@ async function route(req, res, pathname) {
       return send(res, 200, {
         total: watchedOrders.length,
         latest: watchedOrders[0]?.id || null,
+        orderSound: control.config().orderSound,
       });
     }
     const userId = url.searchParams.get("userId");

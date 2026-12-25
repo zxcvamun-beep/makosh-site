@@ -48,6 +48,15 @@ module.exports = async function createState({ db, dataDir, readJson, writeJson }
     settings: {
       notice: "",
       acceptOrders: true,
+      orderSound: "classic",
+      statusColors: {
+        in_progress: { background: "#e8def8", color: "#67459a" },
+        delivering: { background: "#d8edf0", color: "#246978" },
+      },
+      workingHours: {
+        alwaysOpen: false,
+        days: Array.from({ length: 7 }, () => ({ enabled: true, open: "10:00", close: "22:00" })),
+      },
       birthdayBonusEnabled: true,
       birthdayBonusPoints: 100,
       birthdayBonusDays: 7,

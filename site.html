@@ -216,8 +216,8 @@ footer { margin-top: auto; flex-shrink: 0; }
 .order-card .order-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .order-status-pill{display:inline-block;font-size:11px;font-weight:bold;padding:4px 10px;border-radius:999px;background:#3a291d;color:var(--gold2)}
 .order-status-pill.new{background:#3d2a12;color:#f0c878}
-.order-status-pill.in_progress{background:#1f3a2a;color:#8fd6a8}
-.order-status-pill.delivering{background:#1a2f45;color:#8ec5f0}
+.order-status-pill.in_progress{background:var(--status-in-progress-bg,#e8def8);color:var(--status-in-progress-color,#67459a)}
+.order-status-pill.delivering{background:var(--status-delivering-bg,#d8edf0);color:var(--status-delivering-color,#246978)}
 .order-status-pill.completed{background:#2a2a2a;color:#bdbdbd}
 .order-status-pill.returned{background:#5a1f1f;color:#f0cfcf}
 
@@ -1214,7 +1214,7 @@ function renderPublicLoyalty(loyalty){
  box.innerHTML='<h2>Сертификаты и статусы</h2>'+cards;
  box.hidden=false;
 }
-async function refreshProfileOrders(){const u=user();if(!u||!authToken())return;try{const data=await api("/api/orders/me");if(user()?.id!==u.id)return;if(data.user){updateStoredUser(data.user);showGiftBalance(data.user)}renderPublicLoyalty(data.loyalty);const orders=data.orders||[];if(!orders.length)return;const local=orders.map(o=>({id:o.id,date:formatDate(o.date||o.createdAt),items:o.items,total:o.total,redeemedPoints:o.redeemedPoints,payable:o.payable,address:o.address,deliveryType:o.deliveryType,pickupAddress:o.pickupAddress,paymentMethod:o.paymentMethod,paymentType:o.paymentType,status:statusLabel(o.status),statusRaw:o.status}));try{localStorage.setItem("makoshOrders",JSON.stringify(local))}catch(_){}const panel=$("recentOrders");if(!panel)return;panel.innerHTML=`<h2 style="font:29px Georgia,serif">Недавние заказы</h2>${local.length?local.map(o=>{const canCancel=["новый","в работе"].includes(String(o.status||""))||["new","pending","in_progress","confirmed"].includes(String(o.statusRaw||""));const cancelBtn=canCancel&&o.id?`<br><button class="btn sm dark" type="button" onclick='cancelMyOrder(${JSON.stringify(String(o.id))})'>Отменить заказ</button>`:"";return `<div class="order-row"><span><b>${escapeHtml(o.date)}</b><br><span style="color:#a8957e">${escapeHtml(o.items)}<br><strong style="color:#26372c">${escapeHtml(orderSummary(o))}</strong><br>${o.pickupAddress?escapeHtml(o.pickupAddress)+"<br>":""}${o.redeemedPoints?"Списано: "+o.redeemedPoints+" баллов · ":""}К оплате: ${rub(o.payable??o.total)} · ${escapeHtml(o.status||"")}</span>${cancelBtn}</span><b>${rub(o.payable??o.total)}</b></div>`}).join(""):"<p class='empty'>Здесь появятся заказы.</p>"}`}catch(e){console.warn(e)}}
+async function refreshProfileOrders(){const u=user();if(!u||!authToken())return;try{const data=await api("/api/orders/me");if(user()?.id!==u.id)return;if(data.user){updateStoredUser(data.user);showGiftBalance(data.user)}renderPublicLoyalty(data.loyalty);const orders=data.orders||[];if(!orders.length)return;const local=orders.map(o=>({id:o.id,date:formatDate(o.date||o.createdAt),items:o.items,total:o.total,redeemedPoints:o.redeemedPoints,payable:o.payable,address:o.address,deliveryType:o.deliveryType,pickupAddress:o.pickupAddress,paymentMethod:o.paymentMethod,paymentType:o.paymentType,status:statusLabel(o.status),statusRaw:o.status}));try{localStorage.setItem("makoshOrders",JSON.stringify(local))}catch(_){}const panel=$("recentOrders");if(!panel)return;panel.innerHTML=`<h2 style="font:29px Georgia,serif">Недавние заказы</h2>${local.length?local.map(o=>{const canCancel=["новый","в работе"].includes(String(o.status||""))||["new","pending","in_progress","confirmed"].includes(String(o.statusRaw||""));const cancelBtn=canCancel&&o.id?`<br><button class="btn sm dark" type="button" onclick='cancelMyOrder(${JSON.stringify(String(o.id))})'>Отменить заказ</button>`:"";return `<div class="order-row"><span><b>${escapeHtml(o.date)}</b><br><span style="color:#a8957e">${escapeHtml(o.items)}<br><strong style="color:#26372c">${escapeHtml(orderSummary(o))}</strong><br>${o.pickupAddress?escapeHtml(o.pickupAddress)+"<br>":""}${o.redeemedPoints?"Списано: "+o.redeemedPoints+" баллов · ":""}К оплате: ${rub(o.payable??o.total)} · <span class="order-status-pill ${escapeHtml(o.statusRaw||"")}">${escapeHtml(o.status||"")}</span></span>${cancelBtn}</span><b>${rub(o.payable??o.total)}</b></div>`}).join(""):"<p class='empty'>Здесь появятся заказы.</p>"}`}catch(e){console.warn(e)}}
 async function cancelMyOrder(orderId){if(!orderId)return;if(!confirm("Отменить этот заказ?"))return;try{const result=await api("/api/orders/cancel",{method:"POST",body:JSON.stringify({orderId})});if(result.user)updateStoredUser(result.user);notify("Заказ отменён");await refreshProfileOrders();if(typeof loadAdminOrdersPage==="function"&&location.hash==="#adminOrders")loadAdminOrdersPage()}catch(err){notify(err.message||"Не удалось отменить")}}
 
 function currentMenuBox(){
@@ -1482,14 +1482,17 @@ async function syncSite(){
  checking=true
  try{
   const state=await api('/api/site')
+  const root=document.documentElement;
+  if(state.statusColors?.in_progress){root.style.setProperty('--status-in-progress-bg',state.statusColors.in_progress.background);root.style.setProperty('--status-in-progress-color',state.statusColors.in_progress.color)}
+  if(state.statusColors?.delivering){root.style.setProperty('--status-delivering-bg',state.statusColors.delivering.background);root.style.setProperty('--status-delivering-color',state.statusColors.delivering.color)}
   if(state.rewardRates && JSON.stringify(shopRates)!==JSON.stringify(state.rewardRates)){
    shopRates=state.rewardRates;
    renderCart();
   }
   const banner=$('siteNotice')
-  banner.textContent=[state.notice,state.acceptOrders?'':'Приём заказов приостановлен.'].filter(Boolean).join(' ')
+  banner.textContent=[state.notice,state.acceptOrders?'':'Приём заказов приостановлен.',state.ordersOpen===false?'Сейчас заказы не принимаются.':''].filter(Boolean).join(' ')
   banner.hidden=!banner.textContent
-  $("deliveryForm").querySelector('[type=submit]').disabled=!state.acceptOrders || checkoutForm.dataset.pending==="true"
+  $("deliveryForm").querySelector('[type=submit]').disabled=!state.acceptOrders || state.ordersOpen===false || checkoutForm.dataset.pending==="true"
   const menuChanged=state.menuRev!==previousSite.menuRev;
   if(menuChanged||!menuLoadId){
     await loadMenu();
