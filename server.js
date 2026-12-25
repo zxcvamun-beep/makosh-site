@@ -8,7 +8,7 @@ const gifts = require("./gifts");
 let greetings;
 const localAI = require("./local-ai");
 
-const { fail, customer, email } = require("./common");
+const { fail, customer, email, field } = require("./common");
 const { cors, limit, staff, operator } = require("./control");
 const renderUrl = process.env.RENDER_EXTERNAL_URL;
 const production = process.env.NODE_ENV === "production" || Boolean(renderUrl);
@@ -521,6 +521,7 @@ function orderStatsForUser(orders, userId, userEmail) {
     turnover,
     returnedSum,
     netRevenue: turnover,
+    averageCheck: purchases ? turnover / purchases : 0,
     lastOrderAt: last ? last.createdAt : null,
     lastOrders: list.slice(0, 5).map((o) => ({
       id: o.id,
@@ -687,6 +688,7 @@ function userProfile(user, orders) {
     .filter((o) => (o.userId && String(o.userId) === String(user.id)) || (o.userEmail && user.email && String(o.userEmail).toLowerCase() === String(user.email).toLowerCase()))
     .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
   const turnover = (period) => periodOrders(all, period).site.turnover;
+  const stats = orderStatsForUser(orders, user.id, user.email);
   return {
     user: {
       id: user.id,
@@ -705,6 +707,15 @@ function userProfile(user, orders) {
       halfyear: turnover("halfyear"),
       year: turnover("year"),
     },
+    stats: {
+      purchases: stats.purchases,
+      returns: stats.returns,
+      turnover: stats.turnover,
+      returnedSum: stats.returnedSum,
+      averageCheck: stats.averageCheck,
+      lastOrderAt: stats.lastOrderAt,
+    },
+    pointsHistory: Array.isArray(user.pointsHistory) ? user.pointsHistory.slice().sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))).slice(0, 100) : [],
     loyalty: loyaltyForUser(user, orders),
     orders: all.map((o) => ({
       id: o.id,
@@ -1385,6 +1396,9 @@ async function route(req, res, pathname) {
     const target = users.find((u) => String(u.id) === String(userId) && customer(u));
     if (!target) return send(res, 404, { error: "Клиент не найден." });
     const body = await readBody(req);
+    const beforePoints = Math.floor(Number(target.points) || 0);
+    let operationDelta = 0;
+    let operationComment = field(body.comment, 500);
     if (body.points !== undefined) {
       const points = Number(body.points);
       if (!Number.isFinite(points) || points < 0 || points > 1000000000)
@@ -1392,6 +1406,8 @@ async function route(req, res, pathname) {
       if (body.expectedPoints !== undefined && body.expectedPoints !== target.points)
         fail(409, "Баланс изменился. Обновите профиль.");
       gifts.setPoints(target, Math.floor(points));
+      operationDelta = Math.floor(points) - beforePoints;
+      operationComment ||= "Изменение баланса";
     }
     if (body.pointsDelta !== undefined) {
       const delta = Number(body.pointsDelta);
@@ -1399,6 +1415,17 @@ async function route(req, res, pathname) {
       if (!Number.isFinite(delta) || !Number.isInteger(delta) || delta === 0 || next < 0 || next > 1000000000)
         return send(res, 400, { error: "Укажите корректное изменение баллов." });
       gifts.setPoints(target, next);
+      operationDelta = Math.floor(delta);
+      operationComment ||= operationDelta > 0 ? "Начисление баллов" : "Списание баллов";
+    }
+    if (operationDelta) {
+      (target.pointsHistory ??= []).push({
+        id: crypto.randomUUID(),
+        createdAt: new Date().toISOString(),
+        delta: operationDelta,
+        comment: operationComment,
+        actorId: auth.sess.user.id,
+      });
     }
     if (Object.hasOwn(body, "certificateId")) {
       const certificateId = String(body.certificateId || "").trim();
