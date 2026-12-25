@@ -1190,3 +1190,7 @@ summary {
 .admin-order-bottom .primary { min-width:170px; }
 @media (max-width:800px) { .admin-order-layout { grid-template-columns:1fr; } }
 @media print { body * { visibility:hidden !important; } .admin-order-page, .admin-order-page * { visibility:visible !important; } .admin-order-page { position:absolute; inset:0; max-width:none; } .admin-order-page-actions, .admin-order-bottom, .admin-order-page-top > .plain { display:none !important; } }
+
+
+.admin-order-layout > main { margin-left: 0; }
+.admin-order-layout > aside { position: static; inset: auto; width: auto; z-index: auto; overflow: visible; background: transparent; color: inherit; }

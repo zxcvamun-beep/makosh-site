@@ -1852,6 +1852,7 @@ function settings() {
         area("notice", "Объявление над содержимым сайта", state.notice, 300),
         checkButton("notice"),
         checkbox("acceptOrders", "Принимать заказы", state.acceptOrders),
+        select("orderSound", "Звук нового заказа", { classic: "Классический", chime: "Колокольчик", alert: "Тревожный сигнал" }, state.orderSound || "classic"),
         "<h2>Контент витрины</h2>",
         input("heroEyebrow", "Подзаголовок первого экрана", c.heroEyebrow, "text", 'maxlength="160"'),
         checkButton("heroEyebrow"),
@@ -1904,11 +1905,13 @@ async function readCmsImage(form, key, old) {
 actions.settings = async () => {
   const form = content.querySelector(".settings-editor-form");
   const c = state.content || {};
+  const orderSound = form.querySelector("[name=orderSound]")?.value || state.orderSound || "classic";
   await mutate(
     "settings",
     {
       notice: form.querySelector("[name=notice]").value,
       acceptOrders: form.querySelector("[name=acceptOrders]").checked,
+      orderSound,
       content: {
         heroEyebrow: form.querySelector("[name=heroEyebrow]").value,
         heroTitle: form.querySelector("[name=heroTitle]").value,
@@ -1927,6 +1930,7 @@ actions.settings = async () => {
     },
     state.revision
   );
+  orderBell.setSound(orderSound);
 };
 function employees() {
   const security = page === "adminSecurity";
