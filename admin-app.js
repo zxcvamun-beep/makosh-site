@@ -191,7 +191,8 @@ let token = "",
   profileId = "",
   userTurnoverPeriod = "month",
   ordersTab = "work",
-  clientTab = "info";
+  clientTab = "info",
+  clientAction = "";
 const admin = () => me?.role === "admin";
 const allowed = ([, , , role]) => admin() || role === "*" || role === me?.role;
 const api = async (path, body, revision, method = body ? "POST" : "GET") => {
@@ -628,6 +629,7 @@ function route() {
   boardLimit = 50;
   ordersTab = "work";
   clientTab = "info";
+  clientAction = "";
   const hash = location.hash.slice(1);
   profileId = hash.startsWith("adminUser/") ? decodeURIComponent(hash.slice("adminUser/".length)) : "";
   if (!profileId) userTurnoverPeriod = "month";
@@ -1647,7 +1649,7 @@ function userProfile() {
   const certificateItems = Array.isArray(p.loyalty?.certificates) ? p.loyalty.certificates : [];
   const certificateOptions = options({ "": "Автоматически по условиям", ...Object.fromEntries(certificateItems.map((item) => [item.id, item.name])) }, u.certificateId || "");
   const pointsHistory = Array.isArray(p.pointsHistory) ? p.pointsHistory : [];
-  const top = `<div class="client-profile-top"><div class="client-profile-back">${btn("backClients", "Назад к клиентам", "ArrowLeft", "", "plain")}<strong>${esc(u.name || "Клиент")}</strong>${u.banned ? pill("Заблокирован", false) : ""}</div><div class="client-profile-actions">${btn("clientPoints", "Действия с баллами", "Coins", u.id)}${btn("clientStatus", "Изменить статус", "BadgeCheck", u.id)}<details class="client-more"><summary>Еще</summary><div>${u.banned ? '<span class="client-more-disabled">Клиент заблокирован</span>' : btn("blockClient", "Заблокировать", "Ban", u.id)}</div></details></div></div>`;
+  const top = `<div class="client-profile-top"><div class="client-profile-back">${btn("backClients", "Назад к клиентам", "ArrowLeft", "", "plain")}<strong>${esc(u.name || "Клиент")}</strong>${u.banned ? pill("Заблокирован", false) : ""}</div><div class="client-profile-actions">${btn("clientPoints", "Действия с баллами", "Coins", u.id, "client-action-button" + (clientAction === "points" ? " client-action-selected" : ""))}${btn("clientStatus", "Изменить статус", "BadgeCheck", u.id, "client-action-button" + (clientAction === "status" ? " client-action-selected" : ""))}<details class="client-more"><summary>Еще</summary><div>${u.banned ? '<span class="client-more-disabled">Клиент заблокирован</span>' : btn("blockClient", "Заблокировать", "Ban", u.id)}</div></details></div></div>`;
   const infoTab = `<div class="client-profile-grid"><div class="client-profile-sidebar"><section class="client-info-card"><h3>Информация</h3><div class="client-avatar">${esc((u.name || "К").slice(0, 1).toUpperCase())}</div><strong>${esc(u.name || "Клиент")}</strong><p class="meta">${u.birthDate ? esc(birthdayDate(u.birthDate)) + " · " : ""}${esc(u.email || "Телефон не указан")}</p><p class="meta">Дата вступления в бонусную программу ${esc(date(u.createdAt))}</p><p class="meta">Источник · Web</p></section><section class="client-info-card"><h3>Каналы коммуникации</h3><p>${esc(u.phone || "Телефон не указан")}</p><p>${esc(u.email || "Email не указан")}</p></section></div><div class="client-profile-main"><div class="client-metrics-grid"><div class="client-metric"><span>Оборот</span><strong>${esc(rub(turnover))}</strong><small>За ${esc(periods[selectedPeriod].toLowerCase())}</small></div><div class="client-metric"><span>Доход</span><strong>${esc(rub(statsData.turnover || 0))}</strong><small>Сумма покупок</small></div><div class="client-metric"><span>Средний чек</span><strong>${esc(rub(statsData.averageCheck || 0))}</strong><small>Заказов ${esc(statsData.purchases || 0)}</small></div><div class="client-metric"><span>Количество покупок</span><strong>${esc(statsData.purchases || 0)}</strong><small>Последняя ${esc(date(statsData.lastOrderAt))}</small></div><div class="client-metric"><span>Скидка</span><strong>${esc(rub((p.orders || []).reduce((sum, o) => sum + (Number(o.discount) || 0), 0)))}</strong><small>По заказам</small></div><div class="client-metric"><span>Сертификаты</span><strong>${esc(certificateItems.filter((item) => item.achieved).length)}</strong><small>Получено</small></div><div class="client-metric"><span>Остаток баллов</span><strong>${esc(Number(u.points || 0).toLocaleString("ru-RU"))}</strong><small>Доступно клиенту</small></div><div class="client-metric"><span>Возвраты</span><strong>${esc(statsData.returns || 0)}</strong><small>${esc(rub(statsData.returnedSum || 0))}</small></div></div><section class="client-profile-period"><span>Период оборота</span>${Object.entries(periods).map(([key, label]) => `<button type="button" class="${key === selectedPeriod ? "selected" : ""}" data-action="userTurnover" data-id="${key}">${label}</button>`).join("")}</section></div></div>`;
   const operationsTab = `<section class="client-section"><div class="client-section-heading"><h2>Операции</h2><span class="meta">Все заказы клиента</span></div><div class="client-orders-list">${clientOrderRows(p.orders)}</div></section>`;
   const pointsTab = `<div class="client-points-layout"><section class="client-points-balance"><span>Остаток баллов</span><strong>${esc(Number(u.points || 0).toLocaleString("ru-RU"))}</strong><p class="meta">Изменения сохраняются в истории клиента.</p></section><section class="client-points-card"><h2>Начислить баллы</h2><label>Количество<input type="number" min="1" step="1" name="creditAmount" data-points-input="credit" placeholder="Например, 100"></label><label>Комментарий<textarea name="creditComment" data-points-comment="credit" maxlength="500" placeholder="Причина начисления"></textarea></label><button type="button" class="primary" data-action="applyPoints" data-id="${esc(u.id)}" data-kind="credit">Начислить</button></section><section class="client-points-card"><h2>Списать баллы</h2><label>Количество<input type="number" min="1" step="1" name="debitAmount" data-points-input="debit" placeholder="Например, 50"></label><label>Комментарий<textarea name="debitComment" data-points-comment="debit" maxlength="500" placeholder="Причина списания"></textarea></label><button type="button" class="primary" data-action="applyPoints" data-id="${esc(u.id)}" data-kind="debit">Списать</button></section><section class="client-section client-points-history"><h2>История баллов</h2>${pointsHistory.map((item) => `<div class="client-points-history-row"><span>${esc(date(item.createdAt))}<small>${esc(item.comment || "Без комментария")}</small></span><strong class="${Number(item.delta) < 0 ? "negative" : "positive"}">${Number(item.delta) > 0 ? "+" : ""}${esc(item.delta)}</strong></div>`).join("") || '<p class="empty">История баллов пока пуста</p>'}</section></div>`;
@@ -1672,8 +1674,10 @@ actions.userTurnover = (id) => {
 actions.clientTab = (id) => {
   if (["info", "operations", "points", "recommendations", "certificates", "orders"].includes(id)) { clientTab = id; paint(); }
 };
-actions.clientPoints = () => { clientTab = "points"; paint(); };
+actions.clientPoints = () => { clientAction = "points"; clientTab = "points"; paint(); };
 actions.clientStatus = (id) => {
+  clientAction = "status";
+  paint();
   const u = state.user || {};
   const certificateItems = Array.isArray(state.loyalty?.certificates) ? state.loyalty.certificates : [];
   popup("Изменить статус", select("certificateId", "Статус клиента", { "": "Автоматически по условиям", ...Object.fromEntries(certificateItems.map((item) => [item.id, item.name])) }, u.certificateId || ""), async (data) => {

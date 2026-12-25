@@ -1148,3 +1148,14 @@ summary {
 .client-points-history-row .negative { color:#ae3c34; }
 @media (max-width:900px) { .client-profile-grid { grid-template-columns:1fr; } .client-metrics-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:600px) { .client-profile-back { font-size:17px; } .client-points-layout { grid-template-columns:1fr; } .client-points-balance, .client-points-history { grid-column:auto; } .client-order-row { grid-template-columns:minmax(0,1fr) auto; } .client-order-row .plain { grid-column:2; grid-row:1 / span 2; } }
+
+.client-profile-actions .client-action-button.client-action-selected,
+.client-profile-actions .client-action-button.client-action-selected:hover,
+.client-profile-actions .client-action-button.client-action-selected:focus,
+.client-profile-actions .client-action-button.client-action-selected:disabled {
+  background: #fff;
+  border-color: #dce3db;
+  opacity: 1;
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
