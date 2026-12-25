@@ -276,11 +276,10 @@ const actions = {
       const day = hours.days?.[index] || { enabled: true, open: "10:00", close: "22:00" };
       return `<div class="working-day-row"><label class="check"><input type="checkbox" name="day-${index}-enabled" ${day.enabled !== false ? "checked" : ""}>${name}</label><input type="time" name="day-${index}-open" value="${esc(day.open)}" aria-label="${name}: открытие"><span>—</span><input type="time" name="day-${index}-close" value="${esc(day.close)}" aria-label="${name}: закрытие"></div>`;
     }).join("");
-    const body = `<div class="order-settings-tabs"><button type="button" class="selected" data-order-settings-tab="main">Основные</button><button type="button" data-order-settings-tab="hours">Время работы</button></div><section class="order-settings-form" data-order-settings-panel="main"><h3>Основные</h3>${checkbox("acceptOrders", "Принимать заказы", config.acceptOrders)}<label>Звук нового заказа<select name="orderSound">${options({ classic: "Классический", chime: "Колокольчик", alert: "Тревожный сигнал" }, config.orderSound || "classic")}</select></label><div class="settings-status-list"><h4>Статусы заказов</h4><p class="hint">Статусы видны клиенту в личном кабинете.</p><div class="settings-status-row"><span>В работе</span><input type="color" name="inProgressBackground" value="${esc(colors.in_progress?.background || "#e8def8")}"><input type="color" name="inProgressColor" value="${esc(colors.in_progress?.color || "#67459a")}"></div><div class="settings-status-row"><span>В доставке</span><input type="color" name="deliveringBackground" value="${esc(colors.delivering?.background || "#d8edf0")}"><input type="color" name="deliveringColor" value="${esc(colors.delivering?.color || "#246978")}"></div></div></section><section data-order-settings-panel="hours" hidden><h3>Время работы</h3>${checkbox("alwaysOpen", "Круглосуточно", hours.alwaysOpen)}<div class="working-days">${dayRows}</div><p class="hint">В нерабочее время оформление заказа будет закрыто. Модуль заказов останется включённым.</p></section></div>`;
+    const body = `<div class="order-settings-tabs"><button type="button" class="selected" data-order-settings-tab="main">Основные</button><button type="button" data-order-settings-tab="hours">Время работы</button></div><section class="order-settings-form" data-order-settings-panel="main"><h3>Основные</h3>${checkbox("acceptOrders", "Принимать заказы", config.acceptOrders)}<p class="hint">Звук новых заказов меняется по кнопке «Звук вкл.» в верхней панели.</p><div class="settings-status-list"><h4>Статусы заказов</h4><p class="hint">Статусы видны клиенту в личном кабинете.</p><div class="settings-status-row"><span>В работе</span><input type="color" name="inProgressBackground" value="${esc(colors.in_progress?.background || "#e8def8")}"><input type="color" name="inProgressColor" value="${esc(colors.in_progress?.color || "#67459a")}"></div><div class="settings-status-row"><span>В доставке</span><input type="color" name="deliveringBackground" value="${esc(colors.delivering?.background || "#d8edf0")}"><input type="color" name="deliveringColor" value="${esc(colors.delivering?.color || "#246978")}"></div></div></section><section data-order-settings-panel="hours" hidden><h3>Время работы</h3>${checkbox("alwaysOpen", "Круглосуточно", hours.alwaysOpen)}<div class="working-days">${dayRows}</div><p class="hint">В нерабочее время оформление заказа будет закрыто. Модуль заказов останется включённым.</p></section></div>`;
     popup("Настройки заказов", body, async (data, form) => {
       const nextHours = { alwaysOpen: form.elements.alwaysOpen.checked, days: days.map((_, index) => ({ enabled: form.elements[`day-${index}-enabled`].checked, open: form.elements[`day-${index}-open`].value, close: form.elements[`day-${index}-close`].value })) };
-      await mutate("settings", { notice: config.notice || "", acceptOrders: form.elements.acceptOrders.checked, orderSound: form.elements.orderSound.value, statusColors: { in_progress: { background: form.elements.inProgressBackground.value, color: form.elements.inProgressColor.value }, delivering: { background: form.elements.deliveringBackground.value, color: form.elements.deliveringColor.value } }, workingHours: nextHours, content: config.content || {} }, config.revision);
-      orderBell.setSound(form.elements.orderSound.value);
+      await mutate("settings", { notice: config.notice || "", acceptOrders: form.elements.acceptOrders.checked, orderSound: config.orderSound || "classic", statusColors: { in_progress: { background: form.elements.inProgressBackground.value, color: form.elements.inProgressColor.value }, delivering: { background: form.elements.deliveringBackground.value, color: form.elements.deliveringColor.value } }, workingHours: nextHours, content: config.content || {} }, config.revision);
     }, "Сохранить");
     modal.querySelectorAll("[data-order-settings-tab]").forEach((button) => button.onclick = () => {
       modal.querySelectorAll("[data-order-settings-tab]").forEach((item) => item.classList.toggle("selected", item === button));
@@ -378,27 +377,47 @@ function normalizeOrderData(raw) {
 function createOrderBell(read, message, refresh) {
   const key = "makosh:order-audio:v1";
   const soundKey = "makosh:order-sound:v1";
-  let context, buffer, source, muted = false, sound = "classic", previous, previousLatest, timer, ringTimer, generation = 0;
+  const customKey = "makosh:order-custom-audio:v1";
+  const customNameKey = "makosh:order-custom-audio-name:v1";
+  let context, buffer, source, customAudio, muted = false, sound = "classic", customData = "", customName = "";
+  let previous, previousLatest, timer, ringTimer, generation = 0;
   let active = false, offline = false, ringingId = null;
   const controls = document.createElement("div");
   controls.className = "order-bell";
-  controls.innerHTML = '<button type="button" class="bell-switch"></button><button type="button" class="bell-test">Проверить</button>';
-  const [toggle, test] = controls.querySelectorAll("button");
+  controls.innerHTML = `<button type="button" class="bell-switch" aria-haspopup="dialog"></button><button type="button" class="bell-test">Проверить</button><div class="order-sound-popover" hidden role="dialog" aria-label="Настройка звука"><div class="order-sound-popover-head"><strong>Звук новых заказов</strong><button type="button" class="order-sound-close" aria-label="Закрыть">×</button></div><label class="order-sound-enabled"><input type="checkbox" class="order-sound-enabled-input">Звук включён</label><label>Готовый звук<select class="order-sound-select"><option value="classic">Классический</option><option value="chime">Колокольчик</option><option value="alert">Тревожный сигнал</option><option value="custom">Мой звук</option></select></label><label class="order-sound-file-label">Добавить свой звук<input type="file" class="order-sound-file" accept="audio/*"><small class="order-sound-file-name"></small></label><div class="order-sound-popover-actions"><button type="button" class="order-sound-preview">Прослушать</button><button type="button" class="order-sound-remove" hidden>Удалить мой звук</button></div></div>`;
+  const toggle = controls.querySelector(".bell-switch");
+  const test = controls.querySelector(".bell-test");
+  const popover = controls.querySelector(".order-sound-popover");
+  const closeButton = controls.querySelector(".order-sound-close");
+  const enabledInput = controls.querySelector(".order-sound-enabled-input");
+  const soundSelect = controls.querySelector(".order-sound-select");
+  const fileInput = controls.querySelector(".order-sound-file");
+  const fileName = controls.querySelector(".order-sound-file-name");
+  const previewButton = controls.querySelector(".order-sound-preview");
+  const removeButton = controls.querySelector(".order-sound-remove");
   function setting() {
     try {
       muted = localStorage.getItem(key) === "off";
-      if (["classic", "chime", "alert"].includes(localStorage.getItem(soundKey))) sound = localStorage.getItem(soundKey);
+      const storedSound = localStorage.getItem(soundKey);
+      customData = localStorage.getItem(customKey) || "";
+      customName = localStorage.getItem(customNameKey) || "";
+      sound = storedSound === "custom" && customData ? "custom" : ["classic", "chime", "alert"].includes(storedSound) ? storedSound : customData ? "custom" : "classic";
     } catch {}
+    if (soundSelect) soundSelect.value = sound;
+    if (enabledInput) enabledInput.checked = !muted;
+    if (fileName) fileName.textContent = customName || (customData ? "Мой загруженный звук" : "");
+    if (removeButton) removeButton.hidden = !customData;
   }
   setting();
   function draw() {
-    const on = !muted && context?.state === "running";
-    toggle.textContent = offline ? "Нет связи" : on ? "Звук вкл." : muted ? "Звук выкл." : "Включить звук";
-    toggle.setAttribute("aria-pressed", String(on));
-    toggle.title = on ? "Отключить звук новых заказов" : "Включить звук новых заказов";
+    const ready = sound === "custom" ? Boolean(customData) : context?.state === "running";
+    toggle.textContent = offline ? "Нет связи" : muted ? "Звук выкл." : "Звук вкл.";
+    toggle.setAttribute("aria-pressed", String(!muted && ready));
+    toggle.title = "Открыть настройку звука новых заказов";
     test.title = "Прослушать сигнал нового заказа";
   }
   function prepare() {
+    if (sound === "custom") { draw(); return; }
     try {
       if (!context || context.state === "closed") {
         const Audio = window.AudioContext || window.webkitAudioContext;
@@ -413,6 +432,16 @@ function createOrderBell(read, message, refresh) {
     draw();
   }
   function play() {
+    if (sound === "custom") {
+      if (!customData) return false;
+      try {
+        if (customAudio && !customAudio.paused && !customAudio.ended) return true;
+        customAudio = new Audio(customData);
+        customAudio.volume = .95;
+        customAudio.play().catch(() => {});
+        return true;
+      } catch { return false; }
+    }
     if (!context || !buffer || context.state !== "running") return false;
     try {
       source?.stop();
@@ -429,101 +458,113 @@ function createOrderBell(read, message, refresh) {
     ringTimer = null;
     source?.stop();
     source = null;
+    if (customAudio) { customAudio.pause(); customAudio.currentTime = 0; }
   }
   function startRinging(id) {
     if (!id || muted || !active) return;
     ringingId = String(id);
     clearInterval(ringTimer);
     const ring = () => {
-      if (!active || muted || !ringingId || context?.state !== "running") return;
+      if (!active || muted || !ringingId || (sound !== "custom" && context?.state !== "running") || (sound === "custom" && !customData)) return;
       play();
     };
     ring();
     ringTimer = setInterval(ring, 1600);
   }
-  function prime() {
-    if (!muted) prepare();
-  }
-  toggle.onclick = () => {
-    muted = !muted && context?.state === "running";
-    if (muted) source?.stop();
-    else prepare();
-    try { localStorage.setItem(key, muted ? "off" : "on"); } catch {}
-    draw();
-  };
-  test.onclick = () => {
-    prepare();
-    setTimeout(() => {
-      if (active && !play()) message("Разрешите звук для сайта в браузере.");
-    }, 100);
-  };
-  function unlock(e) {
-    if (active && !muted && context?.state !== "running" && !controls.contains(e.target)) prepare();
-  }
-  window.addEventListener("pointerdown", unlock);
-  window.addEventListener("keydown", unlock);
-  window.addEventListener("storage", (e) => {
-    if (e.key !== key) return;
-    setting();
-    if (muted) source?.stop();
-    draw();
-  });
-  function setSound(value) {
-    if (!["classic", "chime", "alert"].includes(String(value))) return;
-    sound = String(value);
-    try { localStorage.setItem(soundKey, sound); } catch {}
+  function setSound(value, data = "", name = "") {
+    const next = String(value);
+    if (!["classic", "chime", "alert", "custom"].includes(next)) return;
+    if (next === "custom" && data) { customData = data; customName = name || "Мой звук"; }
+    if (next === "custom" && !customData) return;
+    sound = next;
+    try {
+      localStorage.setItem(soundKey, sound);
+      if (customData) localStorage.setItem(customKey, customData);
+      if (customName) localStorage.setItem(customNameKey, customName);
+    } catch {}
     source?.stop();
+    customAudio?.pause();
     context = null;
     buffer = null;
+    setting();
     if (active && !muted) prepare();
+    draw();
   }
-  function acknowledge(id) {
-    if (!id || !ringingId || String(id) === String(ringingId)) stopRinging();
+  function openMenu() { popover.hidden = false; setting(); }
+  function closeMenu() { popover.hidden = true; }
+  toggle.onclick = (event) => { event.stopPropagation(); popover.hidden ? openMenu() : closeMenu(); };
+  closeButton.onclick = closeMenu;
+  enabledInput.onchange = () => {
+    muted = !enabledInput.checked;
+    try { localStorage.setItem(key, muted ? "off" : "on"); } catch {}
+    if (muted) stopRinging();
+    else prepare();
+    draw();
+  };
+  soundSelect.onchange = () => {
+    if (soundSelect.value === "custom" && !customData) { soundSelect.value = sound; message("Сначала добавьте свой аудиофайл."); return; }
+    setSound(soundSelect.value);
+  };
+  fileInput.onchange = () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("audio/")) { message("Выберите аудиофайл."); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        setSound("custom", String(reader.result), file.name);
+        message("Свой звук добавлен");
+      } catch { message("Не удалось сохранить аудиофайл в браузере."); }
+    };
+    reader.readAsDataURL(file);
+  };
+  previewButton.onclick = () => {
+    prepare();
+    setTimeout(() => { if (!play()) message("Разрешите звук для сайта в браузере."); }, 100);
+  };
+  removeButton.onclick = () => {
+    customData = ""; customName = "";
+    try { localStorage.removeItem(customKey); localStorage.removeItem(customNameKey); } catch {}
+    setSound("classic");
+    setting();
+    message("Свой звук удалён");
+  };
+  test.onclick = () => { prepare(); setTimeout(() => { if (!play()) message("Разрешите звук для сайта в браузере."); }, 100); };
+  function unlock(e) {
+    if (active && !muted && sound !== "custom" && context?.state !== "running" && !controls.contains(e.target)) prepare();
+    if (!controls.contains(e.target)) closeMenu();
   }
+  window.addEventListener("pointerdown", unlock);
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); if (active && !muted && sound !== "custom" && context?.state !== "running") prepare(); });
+  window.addEventListener("storage", (e) => { if ([key, soundKey, customKey, customNameKey].includes(e.key)) { setting(); draw(); } });
+  function acknowledge(id) { if (!id || !ringingId || String(id) === String(ringingId)) stopRinging(); }
   async function check(version) {
     if (!active || version !== generation) return;
     try {
       const { total, latest, orderSound } = await read();
-      if (orderSound && orderSound !== sound) setSound(orderSound);
+      let localSound = "";
+      try { localSound = localStorage.getItem(soundKey) || ""; } catch {}
+      if (!localSound && orderSound && orderSound !== sound && orderSound !== "custom") setSound(orderSound);
       if (!active || version !== generation) return;
       if (!Number.isSafeInteger(total) || total < 0) throw Error();
       const delta = previous == null ? 0 : total - previous;
       const latestChanged = previousLatest != null && latest != null && latest !== previousLatest;
-      previous = total;
-      previousLatest = latest;
-      offline = false;
+      previous = total; previousLatest = latest; offline = false;
       if (delta > 0 || latestChanged) {
         const label = delta === 1 ? "Новый заказ № " + String(latest).slice(0, 8) : "Новых заказов — " + delta;
         if (latest != null) startRinging(latest);
-        message(label + (!muted && context?.state !== "running" ? " · Нажмите «Включить звук»" : ""));
+        message(label + (!muted && sound !== "custom" && context?.state !== "running" ? " · Нажмите «Звук вкл.»" : ""));
         refresh();
       }
-    } catch {
-      if (!active || version !== generation) return;
-      offline = true;
-    }
+    } catch { if (!active || version !== generation) return; offline = true; }
     draw();
     timer = setTimeout(() => check(version), offline ? 8000 : 3000);
   }
-  function stop() {
-    generation++;
-    active = false;
-    previous = undefined;
-    previousLatest = undefined;
-    clearTimeout(timer);
-    stopRinging();
-    controls.remove();
-  }
-  function start(container) {
-    container.append(controls);
-    if (active) return;
-    active = true;
-    offline = false;
-    draw();
-    check(++generation);
-  }
-  return { start, stop, prime, acknowledge, setSound };
+  function stop() { generation++; active = false; previous = undefined; previousLatest = undefined; clearTimeout(timer); stopRinging(); closeMenu(); controls.remove(); }
+  function start(container) { container.append(controls); if (active) return; active = true; offline = false; draw(); check(++generation); }
+  return { start, stop, prime: prepare, acknowledge, setSound };
 }
+
 
 const orderBell = createOrderBell(
   async () => {
@@ -1852,7 +1893,6 @@ function settings() {
         area("notice", "Объявление над содержимым сайта", state.notice, 300),
         checkButton("notice"),
         checkbox("acceptOrders", "Принимать заказы", state.acceptOrders),
-        select("orderSound", "Звук нового заказа", { classic: "Классический", chime: "Колокольчик", alert: "Тревожный сигнал" }, state.orderSound || "classic"),
         "<h2>Контент витрины</h2>",
         input("heroEyebrow", "Подзаголовок первого экрана", c.heroEyebrow, "text", 'maxlength="160"'),
         checkButton("heroEyebrow"),

@@ -1211,3 +1211,35 @@ summary {
   outline: 2px solid var(--green);
   outline-offset: 2px;
 }
+
+/* Всплывающее меню звука новых заказов */
+.order-bell { position: relative; }
+.order-sound-popover {
+  position: absolute;
+  z-index: 100;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(390px, calc(100vw - 28px));
+  box-sizing: border-box;
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 20px 55px #2032292b;
+}
+.order-sound-popover[hidden] { display: none; }
+.order-sound-popover-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.order-sound-popover-head strong { font-size:18px; }
+.order-sound-close { padding:2px 8px !important; border:0 !important; background:transparent !important; font-size:24px !important; line-height:1 !important; }
+.order-sound-popover label { display:grid; gap:6px; color:var(--muted); font-size:15px; }
+.order-sound-popover .order-sound-enabled { display:flex; align-items:center; gap:8px; color:var(--ink); }
+.order-sound-enabled input { width:17px; height:17px; }
+.order-sound-popover select, .order-sound-popover input[type=file] { width:100%; box-sizing:border-box; }
+.order-sound-file-name { min-height:18px; color:var(--green); overflow-wrap:anywhere; }
+.order-sound-popover-actions { display:flex; gap:8px; flex-wrap:wrap; }
+.order-sound-popover-actions button { font-size:15px; }
+.order-sound-remove { color:#a03d33 !important; }
+@media (max-width:600px) { .order-sound-popover { position:fixed; top:72px; right:14px; } }
