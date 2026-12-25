@@ -12,10 +12,10 @@ function photo(raw) {
   if (
     value.length <= 2048 &&
     ((/^(?:\/?assets\/|\/?uds-)[\w./-]+\.(jpg|jpeg|webp|png)$/i.test(value) && !value.includes("..")) ||
-      /^https:\/\/[^<>"'\s]+$/i.test(value))
+      /^https?:\/\/[^<>"'\s]+$/i.test(value))
   )
     return value;
-  fail(400, "Используйте изображение JPEG, PNG, GIF, WebP, ссылку HTTPS или путь assets/.");
+  fail(400, "Используйте изображение JPEG, PNG, GIF, WebP или прямую ссылку на фото.");
 }
 function extras(list) {
   if (!Array.isArray(list) || list.length > 30) fail(400, "Допустимо до 30 добавок.");

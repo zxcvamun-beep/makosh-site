@@ -907,6 +907,31 @@ async function route(req, res, pathname) {
     });
     return res.end(data);
   }
+  if (pathname === "/api/news-image" && method === "GET") {
+    const source = new URL(req.url, "http://localhost").searchParams.get("url") || "";
+    let target;
+    try { target = new URL(source); } catch { return send(res, 400, { error: "Некорректная ссылка на изображение." }); }
+    if (!["http:", "https:"].includes(target.protocol) || /^(localhost|127\.|0\.0\.0\.0|::1|10\.|192\.168\.|169\.254\.)/i.test(target.hostname))
+      return send(res, 400, { error: "Разрешены только внешние ссылки на изображения." });
+    try {
+      const response = await fetch(target, {
+        redirect: "follow",
+        headers: { Accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8", "User-Agent": "MakoshNewsImage/1.0" },
+      });
+      if (!response.ok) return send(res, 404, { error: "Изображение по ссылке не найдено." });
+      const type = (response.headers.get("content-type") || "").split(";", 1)[0].toLowerCase();
+      if (!type.startsWith("image/")) return send(res, 415, { error: "Ссылка ведёт не на изображение." });
+      const length = Number(response.headers.get("content-length") || 0);
+      if (length > 8 * 1024 * 1024) return send(res, 413, { error: "Изображение слишком большое." });
+      const data = Buffer.from(await response.arrayBuffer());
+      if (data.length > 8 * 1024 * 1024) return send(res, 413, { error: "Изображение слишком большое." });
+      res.writeHead(200, { "Content-Type": type, "Content-Length": data.length, "Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff" });
+      return res.end(data);
+    } catch (error) {
+      console.error("Не удалось получить изображение новости", error.message);
+      return send(res, 502, { error: "Не удалось загрузить изображение по ссылке." });
+    }
+  }
   if (pathname === "/api/site-content" && method === "GET")
     return send(res, 200, { content: publicCmsContent() });
   if (

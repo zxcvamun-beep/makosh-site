@@ -272,7 +272,9 @@ const tabs = (choices) =>
 const img = (value) => {
   try {
     const u = new URL(value, API);
-    return ["https:", "data:"].includes(u.protocol) || u.origin === API ? esc(u.href) : "";
+    if (u.protocol === "data:" || u.origin === API) return esc(u.href);
+    if (["http:", "https:"].includes(u.protocol)) return esc(API + "/api/news-image?url=" + encodeURIComponent(u.href));
+    return "";
   } catch {
     return "";
   }
