@@ -1194,3 +1194,20 @@ summary {
 
 .admin-order-layout > main { margin-left: 0; }
 .admin-order-layout > aside { position: static; inset: auto; width: auto; z-index: auto; overflow: visible; background: transparent; color: inherit; }
+
+
+/* Вкладки заказов сохраняют исходную заливку. Активная вкладка отмечена обводкой. */
+.orders-page-tabs button,
+.orders-page-tabs button:hover,
+.orders-page-tabs button.selected,
+.orders-page-tabs button.selected:hover,
+.orders-page-tabs button.selected:focus,
+.orders-page-tabs button.selected:active {
+  color: var(--ob-green);
+  background: #fff;
+  border-color: var(--ob-line);
+}
+.orders-page-tabs button.selected {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
