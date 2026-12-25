@@ -189,6 +189,7 @@ let token = "",
   busy = false,
   period = "month",
   profileId = "",
+  orderId = "",
   userTurnoverPeriod = "month",
   ordersTab = "work",
   clientTab = "info",
@@ -632,10 +633,13 @@ function route() {
   clientAction = "";
   const hash = location.hash.slice(1);
   profileId = hash.startsWith("adminUser/") ? decodeURIComponent(hash.slice("adminUser/".length)) : "";
+  orderId = hash.startsWith("adminOrder/") ? decodeURIComponent(hash.slice("adminOrder/".length)) : "";
   if (!profileId) userTurnoverPeriod = "month";
-  const current = profileId
-    ? ["adminUser", "Профиль клиента", "UserRound", "operator"]
-    : pages.find((p) => p[0] === hash && allowed(p)) || pages[0];
+  const current = orderId
+    ? ["adminOrder", "Заказ", "ClipboardList", "operator"]
+    : profileId
+      ? ["adminUser", "Профиль клиента", "UserRound", "operator"]
+      : pages.find((p) => p[0] === hash && allowed(p)) || pages[0];
   page = current[0];
   document.title = current[1] + " · Макошь";
   $(".heading h1").textContent = current[1];
@@ -689,6 +693,7 @@ async function load(silent = false) {
         next = { orders: normalizeOrderData(orders), users };
       }
     } else if (page === "adminUser") next = await get("users/" + encodeURIComponent(profileId));
+    else if (page === "adminOrder") next = { order: await get("orders/" + encodeURIComponent(orderId)) };
     else if (endpoints[page]) {
       const route = ["adminOrders", "adminStatistics", "adminOperations"].includes(page)
         ? endpoints[page] + "?period=" + encodeURIComponent(period)
@@ -736,6 +741,7 @@ function paint() {
   const renderer = {
     adminDashboard: dashboard,
     adminUser: userProfile,
+    adminOrder: adminOrderPage,
     adminStatistics: statistics,
     adminOrders: orders,
     adminBookings: bookings,
@@ -1552,40 +1558,7 @@ actions.booking = (id) => {
 
 actions.order = (id) => {
   orderBell.acknowledge(id);
-  const source = page === "adminDashboard" || page === "adminOrders" || page === "adminOperations"
-    ? state.orders.orders
-    : page === "adminUser" ? state.orders : state.orders;
-  const o = find(source || [], id);
-  if (!o) return toast("Заказ не найден");
-  const total = Number(o.total) || 0;
-  const payable = Number(o.payable ?? total) || 0;
-  const redeemed = Number(o.redeemedPoints) || 0;
-  const earned = Number(o.pointsEarned) || 0;
-  const benefit = Number(o.discount ?? Math.max(0, total - payable - redeemed));
-  const benefitPercent = o.discountPercent || 0;
-  const itemRows = String(o.items || "Состав заказа не указан").split(/,\s*/).map((item) =>
-    `<div class="order-detail-item"><span>${esc(item)}</span></div>`
-  ).join("");
-  const body = `<div class="order-detail">
-    <div class="order-detail-status"><span>Заказ № ${esc(id.slice(0, 8))}</span><b>${esc(statuses[o.status] || o.status || "Новый")}</b></div>
-    <section class="order-detail-section"><h3>Тип оплаты</h3><div class="order-detail-total"><b>${esc(o.paymentType || "Способ оплаты не указан")}</b><strong>${rub(payable)}</strong></div></section>
-    <section class="order-detail-section"><h3>Детали оплаты</h3>
-      ${itemRows}
-      <div class="order-detail-row"><span>Заказ с учётом доставки</span><b>${rub(total)}</b></div>
-      <div class="order-detail-row muted"><span>Скидка на блюда${benefit ? ` (${benefitPercent}%)` : ""}</span><b>${benefit ? rub(benefit) : "—"}</b></div>
-      <div class="order-detail-row muted"><span>Баллы</span><b>${redeemed ? "−" + rub(redeemed) : "—"}</b></div>
-      <div class="order-detail-row strong"><span>Сумма заказа</span><b>${rub(payable)}</b></div>
-    </section>
-    <section class="order-detail-section"><div class="order-detail-row strong"><span>Итого к оплате</span><b>${rub(payable)}</b></div><div class="order-detail-row bonus"><span>Бонусов клиенту</span><b>✪ ${earned} баллов</b></div></section>
-    <section class="order-detail-section"><h3>Получатель</h3><p class="order-detail-name">${esc(o.userName || "Гость")}</p><p class="meta">${esc(o.phone || o.userEmail || "Контакты не указаны")}</p></section>
-    <section class="order-detail-section"><h3>Клиент</h3><div class="order-detail-client"><span class="order-detail-avatar">${esc((o.userName || "Г").slice(0, 1).toUpperCase())}</span><div><b>${esc(o.userName || "Гость")}</b><p class="meta">${esc(o.phone || o.userEmail || "Контакты не указаны")}</p></div></div>${o.userId ? btn("client", "Открыть профиль клиента", "UserRound", o.userId) : ""}</section>
-    <section class="order-detail-section"><h3>${o.deliveryType === "pickup" ? "Самовывоз из кафе" : "Доставка"}</h3><p>${esc(o.pickupAddress || o.address || "Адрес не указан")}</p>${o.comment ? `<p class="meta">${esc(o.comment)}</p>` : ""}</section>
-  </div>`;
-  popup(
-    "Открыть заказ № " + id.slice(0, 8),
-    body + select("status", "Статус заказа", orderStatuses(o), o.status),
-    (d) => mutate("orders/status", { orderId: id, status: d.status, expectedStatus: o.status })
-  );
+  location.hash = "#adminOrder/" + encodeURIComponent(id);
 };
 
 function loyaltyConditionText(condition) {
@@ -1660,6 +1633,45 @@ function userProfile() {
   return stack(top, clientProfileTabs(), content);
 }
 
+
+function adminOrderPage() {
+  const o = state.order || {};
+  const id = String(o.id || orderId);
+  const amount = Number(o.payable ?? o.total) || 0;
+  const total = Number(o.total) || 0;
+  const redeemed = Number(o.redeemedPoints) || 0;
+  const earned = Number(o.pointsEarned) || 0;
+  const items = String(o.items || "Состав заказа не указан").split(/,\s*/).filter(Boolean);
+  const itemRows = items.map((item) => `<div class="admin-order-item-row"><span class="admin-order-item-qty">1</span><span>${esc(item)}</span><b>${esc(rub(total || amount))}</b></div>`).join("");
+  const status = statuses[o.status] || o.status || "Новый";
+  const canCancel = !["completed", "cancelled", "returned"].includes(o.status);
+  const acceptLabel = o.status === "new" ? "Принять заказ" : o.status === "in_progress" ? "Передать в доставку" : o.status === "delivering" ? "Завершить заказ" : "Заказ завершён";
+  const nextStatus = o.status === "new" ? "in_progress" : o.status === "in_progress" ? "delivering" : o.status === "delivering" ? "completed" : "";
+  const body = `<div class="admin-order-page"><div class="admin-order-page-top"><button type="button" class="plain" data-action="backOrders">${icon("ArrowLeft")}Заказы</button><div class="admin-order-page-actions"><button type="button" data-action="printOrder">${icon("Printer")}Распечатать</button>${canCancel ? `<button type="button" class="danger" data-action="cancelAdminOrder" data-id="${esc(id)}">${icon("CircleX")}Отменить заказ</button>` : ""}</div></div><div class="admin-order-page-head"><div><span class="meta">Заказ № ${esc(id.slice(0, 8))}</span><h2>${esc(date(o.createdAt))}</h2></div><span class="admin-order-status ${esc(o.status || "new")}">${esc(status)}</span></div><div class="admin-order-layout"><main><section class="admin-order-card"><div class="admin-order-card-heading"><h3>Товары</h3><button type="button" class="plain" data-action="editOrderItems" disabled>Редактировать</button></div>${itemRows || '<p class="empty">Состав заказа не указан</p>'}</section><section class="admin-order-card admin-order-payment"><span class="meta">${esc(o.paymentType || "Способ оплаты не указан")}</span><div class="admin-order-total-row"><span>Всего товаров на сумму</span><b>${esc(rub(total))}</b></div><div class="admin-order-total-row"><strong>Сумма заказа</strong><strong>${esc(rub(total))}</strong></div>${redeemed ? `<div class="admin-order-total-row muted"><span>Баллы</span><b>−${esc(rub(redeemed))}</b></div>` : ""}<div class="admin-order-total-row final"><strong>Итого к оплате</strong><strong>${esc(rub(amount))}</strong></div><div class="admin-order-bonus">◉ ${esc(earned)} баллов клиенту</div></section></main><aside><section class="admin-order-side-card"><h3>Комментарий клиента</h3><p>${esc(o.comment || "Нет комментариев от клиента")}</p></section><section class="admin-order-side-card admin-order-customer"><h3>Клиент</h3><div class="admin-order-customer-name"><strong>${esc(o.userName || "Гость")}</strong>${o.userId ? btn("client", "Открыть профиль клиента", "UserRound", o.userId, "plain") : ""}</div><p class="meta">${esc(o.phone || o.userEmail || "Контакты не указаны")}</p><button type="button" class="plain" disabled>Написать сообщение</button></section><section class="admin-order-side-card"><h3>Адрес</h3><p>${esc(o.pickupAddress || o.address || "Адрес не указан")}</p></section><section class="admin-order-side-card"><h3>Получатель</h3><p>${esc(o.userName || "Гость")}${o.phone ? `<br>${esc(o.phone)}` : ""}</p></section><section class="admin-order-side-card"><h3>Заметки о заказе</h3><textarea id="adminOrderNote" maxlength="1000" placeholder="Только для вас, клиент этого не увидит">${esc(o.internalNote || "")}</textarea><div class="admin-order-note-footer"><span class="meta">0/1000</span><button type="button" class="plain" data-action="saveOrderNote" data-id="${esc(id)}">Сохранить</button></div></section></aside></div><div class="admin-order-bottom">${nextStatus ? `<button type="button" class="primary" data-action="advanceAdminOrder" data-id="${esc(id)}" data-status="${nextStatus}">${esc(acceptLabel)}</button>` : `<span class="meta">${esc(acceptLabel)}</span>`}</div></div>`;
+  return body;
+}
+
+actions.backOrders = () => { location.hash = "#adminOrders"; };
+actions.printOrder = () => { window.print(); };
+actions.cancelAdminOrder = async (id) => {
+  const o = state.order || {};
+  if (!confirm("Отменить заказ № " + String(id).slice(0, 8) + "?")) return;
+  await api("admin/orders/status", { orderId: id, status: "cancelled", expectedStatus: o.status });
+  toast("Заказ отменён");
+  await load();
+};
+actions.advanceAdminOrder = async (id, button) => {
+  const status = button.dataset.status;
+  if (!status) return;
+  await api("admin/orders/status", { orderId: id, status, expectedStatus: (state.order || {}).status });
+  toast("Статус заказа изменён");
+  await load();
+};
+actions.saveOrderNote = async (id, button) => {
+  const note = content.querySelector("#adminOrderNote")?.value || "";
+  await api("admin/orders/" + encodeURIComponent(id) + "/note", { note });
+  toast("Заметка сохранена");
+};
 actions.backClients = () => {
   location.hash = "#adminClients";
 };

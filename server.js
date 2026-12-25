@@ -1668,6 +1668,48 @@ async function route(req, res, pathname) {
     }
   }
 
+  // Admin: one order for the separate order page
+  const adminOrderMatch = pathname.match(/^\/api\/admin\/orders\/([^/]+)$/);
+  if (adminOrderMatch && req.method === "GET") {
+    const auth = requireStaff();
+    if (auth.error) return send(res, auth.error, { error: auth.msg });
+    const order = readOrders().find((item) => String(item.id) === String(adminOrderMatch[1]));
+    if (!order) return send(res, 404, { error: "Заказ не найден." });
+    return send(res, 200, {
+      id: order.id,
+      userId: order.userId,
+      userName: order.userName,
+      userEmail: order.userEmail,
+      phone: order.phone,
+      createdAt: order.createdAt,
+      updatedAt: order.updatedAt,
+      payable: order.payable,
+      total: order.total,
+      redeemedPoints: order.redeemedPoints,
+      pointsEarned: order.pointsEarned || 0,
+      status: normalizeOrderStatus(order.status),
+      items: order.itemsLabel || "Состав заказа не указан",
+      ...orderOptions(order),
+      comment: order.comment || "",
+      internalNote: order.internalNote || "",
+    });
+  }
+
+  const adminOrderNoteMatch = pathname.match(/^\/api\/admin\/orders\/([^/]+)\/note$/);
+  if (req.method === "POST" && adminOrderNoteMatch) {
+    const auth = requireStaff();
+    if (auth.error) return send(res, auth.error, { error: auth.msg });
+    const orderId = adminOrderNoteMatch[1];
+    const body = await readBody(req);
+    const orders = readOrders();
+    const order = orders.find((item) => String(item.id) === String(orderId));
+    if (!order) return send(res, 404, { error: "Заказ не найден." });
+    order.internalNote = String(body.note || "").trim().slice(0, 1000);
+    order.updatedAt = new Date().toISOString();
+    await writeOrders(orders);
+    return send(res, 200, { ok: true, note: order.internalNote });
+  }
+
   // Admin: all orders or by user
   if (req.method === "GET" && pathname === "/api/admin/orders") {
     const auth = requireStaff();
