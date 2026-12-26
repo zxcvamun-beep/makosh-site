@@ -800,15 +800,7 @@ $("#auth").onsubmit = async (e) => {
       `<span class="avatar">${esc(me.name[0])}</span><div>${esc(me.name)}<br><small>${roles[me.role]}</small></div>`;
     $("#shell").hidden = false;
     $("#login").hidden = true;
-    try {
-      route();
-    } catch (routeError) {
-      console.error("Ошибка открытия админ-панели:", routeError);
-      $(".heading h1").textContent = "Панель управления";
-      $("nav").innerHTML = pages.filter(allowed).map((p) => `<a href="#${p[0]}">${icon(p[2])}${p[1]}</a>`).join("");
-      content.innerHTML = `<section class="card"><h2>Не удалось открыть раздел</h2><p>${esc(routeError?.message || "Неизвестная ошибка")}</p><button type="button" id="retryPanelRoute">Повторить</button></section>`;
-      $("#retryPanelRoute").onclick = () => { try { route(); } catch (error) { content.textContent = error.message; } };
-    }
+    route();
   } catch (e) {
     $("#authError").textContent = e.message;
   } finally {
@@ -985,10 +977,49 @@ function paint() {
     };
   filterList();
   if (page === "adminCertificates") wireCertificates();
-  if (page === "adminRewards") window.MakoshRewards.mount($("#rewardSettings"),
-    (body, rev) => api("admin/reward-rates", body, rev), state);
-  if (page === "adminAI") window.mountGreetings($("#greetingStudio"),
-    (path, body, rev) => api("admin/" + path, body, rev), state, admin());
+  if (page === "adminRewards") mountAdminFeature("rewards.js", "MakoshRewards", "#rewardSettings", (module, root) =>
+    module.mount(root, (body, rev) => api("admin/reward-rates", body, rev), state));
+  if (page === "adminAI") mountAdminFeature("greetings.js", "mountGreetings", "#greetingStudio", (module, root) =>
+    module(root, (path, body, rev) => api("admin/" + path, body, rev), state, admin()));
+}
+
+// Дополнительные модули админки загружаются отдельно. Не вызываем их API,
+// пока скрипт действительно не загрузился и не создал ожидаемый глобальный объект.
+const adminFeatureLoads = new Map();
+function mountAdminFeature(file, globalName, selector, mount) {
+  const root = $(selector);
+  if (!root) return;
+  const ready = () => {
+    const feature = window[globalName];
+    if (!feature || (globalName === "MakoshRewards" && typeof feature.mount !== "function") ||
+        (globalName === "mountGreetings" && typeof feature !== "function")) {
+      throw new Error("Модуль " + file + " загружен, но не предоставил " + globalName + ".");
+    }
+    // Пользователь мог успеть перейти в другой раздел, пока загружался скрипт.
+    if (!root.isConnected) return;
+    mount(feature, root);
+  };
+  if (window[globalName]) {
+    try { ready(); } catch (error) { showAdminFeatureError(root, error); }
+    return;
+  }
+  let task = adminFeatureLoads.get(file);
+  if (!task) {
+    task = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "/" + file;
+      script.async = true;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error("Не удалось загрузить /" + file + ". Проверьте, что файл есть в сборке админ-панели."));
+      document.head.appendChild(script);
+    });
+    adminFeatureLoads.set(file, task);
+  }
+  task.then(ready).catch(error => showAdminFeatureError(root, error));
+}
+function showAdminFeatureError(root, error) {
+  if (!root || !root.isConnected) return;
+  root.innerHTML = `<div class="card" role="alert"><strong>Не удалось открыть раздел</strong><p>${esc(error?.message || "Неизвестная ошибка загрузки модуля.")}</p><button type="button" class="btn" onclick="location.reload()">Повторить</button></div>`;
 }
 function filters(placeholder, choices) {
   return row(
