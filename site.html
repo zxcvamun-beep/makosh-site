@@ -788,7 +788,7 @@ body.auth-open .modal-bg{z-index:2147483645}
 <body>
 <div id="newsToast" class="news-toast" hidden>
   <button type="button" class="news-toast-close" id="newsToastClose" aria-label="Закрыть">×</button>
-  <div class="news-toast-label">НОВОСТЬ</div>
+  <div class="news-toast-label" id="newsToastLabel">НОВОСТЬ</div>
   <img id="newsToastImage" class="news-toast-image" alt="" hidden>
   <div class="news-toast-title" id="newsToastTitle"></div>
   <div class="news-toast-body" id="newsToastBody"></div>
@@ -1549,10 +1549,38 @@ async function loadAdminUsers(){const box=$(location.hash==="#adminClients"?"adm
 async function renderAdminUserPage(userId){const box=$("adminUserContent");if(!box)return;const me=user();if(!me||me.role!=="admin"){box.innerHTML="<p class='empty'>Доступ только для администратора.</p>";return}box.innerHTML="<p class='empty'>Загрузка карточки…</p>";try{const data=await api("/api/admin/users");const u=(data.users||[]).find(x=>String(x.id)===String(userId));if(!u){box.innerHTML="<p class='empty'>Пользователь не найден.</p>";return}if(u.role==="admin"){box.innerHTML="<p class='empty'>Карточка администратора скрыта. Обороты и заказы по служебному аккаунту не отображаются.</p>";return}const st=u.stats||{};const ordersHtml=(u.lastOrders&&u.lastOrders.length)?u.lastOrders.map(o=>`<div class="admin-order-line"><span><b>${formatDate(o.createdAt)}</b> · ${statusLabel(o.status)}<br><span class="meta">${escapeHtml(o.items||"")}</span><br>${escapeHtml(orderSummary(o))}${o.pickupAddress?"<br>"+escapeHtml(o.pickupAddress):""}${o.address?`<br><span class="meta">Адрес: ${escapeHtml(o.address)}</span>`:""}</span><span style="text-align:right"><b>${rub(o.payable||0)}</b><br>${o.status==="returned"?"":`<button class="btn sm dark" type="button" onclick='setOrderStatus(${JSON.stringify(String(o.id))},"returned").then(()=>renderAdminUserPage(${JSON.stringify(String(userId))}))'>Возврат</button>`}${o.status!=="completed"?` <button class="btn sm" type="button" onclick='setOrderStatus(${JSON.stringify(String(o.id))},"completed").then(()=>renderAdminUserPage(${JSON.stringify(String(userId))}))'>Выполнен</button>`:""}</span></div>`).join(""):"<p class='empty'>Заказов пока нет</p>";box.innerHTML=`<div class="profile-panel admin-user-detail"><div class="eyebrow">Карточка пользователя</div><h1 class="page-title" style="margin:8px 0 6px">${escapeHtml(u.name)}${u.banned?'<span class="badge-banned">БАН</span>':""}</h1><p class="hint">${escapeHtml(u.email)}</p><p class="hint">Телефон: <b>${u.phone?escapeHtml(u.phone):"не указан"}</b> · Баллы на сайте: <b>${u.points||0}</b> · Регистрация: ${u.createdAt?formatDate(u.createdAt):"—"}${u.birthDate?" · Дата рождения: "+escapeHtml(u.birthDate):""}</p><div class="stat-grid"><div class="admin-stat"><div class="meta">Оборот</div><b>${rub(st.turnover||0)}</b></div><div class="admin-stat"><div class="meta">Покупок</div><b>${st.purchases||0}</b></div><div class="admin-stat"><div class="meta">Возвратов</div><b>${st.returns||0}</b></div><div class="admin-stat"><div class="meta">Сумма возвратов</div><b>${rub(st.returnedSum||0)}</b></div><div class="admin-stat"><div class="meta">Последний заказ</div><b style="font-size:14px">${st.lastOrderAt?formatDate(st.lastOrderAt):"нет"}</b></div></div><p style="margin-top:8px">${u.banned?`<button class="btn dark" type="button" onclick='toggleBan(${JSON.stringify(String(u.id))},false).then(()=>renderAdminUserPage(${JSON.stringify(String(userId))}))'>Разбанить</button>`:`<button class="btn danger" type="button" onclick='toggleBan(${JSON.stringify(String(u.id))},true).then(()=>renderAdminUserPage(${JSON.stringify(String(userId))}))'>Забанить</button>`}</p></div><div class="profile-panel"><h2 style="font:29px Georgia,serif">Последние заказы</h2>${ordersHtml}</div>`}catch(e){box.innerHTML="<p class='empty'>"+escapeHtml(e.message)+"</p>"}}
 
 function newsToastDismissedId(){return localStorage.getItem("makoshNewsToastDismissed")||""}
-function dismissNewsToast(id){if(id)localStorage.setItem("makoshNewsToastDismissed",String(id));hideNewsToast()}
+function dismissNewsToast(id){const b=$("newsToast");if(b&&b.dataset.kind==="support"){if(id)localStorage.setItem("makoshSupportToastDismissed",String(b.dataset.notificationId||id));hideNewsToast();return}if(id)localStorage.setItem("makoshNewsToastDismissed",String(id));hideNewsToast()}
 function hideNewsToast(){const b=$("newsToast");if(b)b.hidden=true;if(newsToastTimer){clearTimeout(newsToastTimer);newsToastTimer=null}}
-function showNewsToast(item){const b=$("newsToast");if(!b||!item)return;const age=Date.now()-new Date(item.createdAt||0).getTime();if(!Number.isFinite(age)||age<0||age>86400000){hideNewsToast();return}const dismissed=newsToastDismissedId();if(dismissed&&dismissed===String(item.id))return;if(lastShownNewsId===String(item.id)&&!b.hidden)return;lastShownNewsId=String(item.id);$("newsToastTitle").textContent=item.title||"Новость";$("newsToastBody").textContent=item.body||"";const im=$("newsToastImage");if(im){im.hidden=!item.image;if(item.image)im.src=newsImageUrl((item.mobileImage&&matchMedia("(max-width: 800px)").matches)?item.mobileImage:item.image);}b.hidden=false;b.dataset.newsId=item.id||"";if(newsToastTimer)clearTimeout(newsToastTimer);newsToastTimer=setTimeout(()=>dismissNewsToast(item.id),10000)}
-async function checkNewNews(){try{const data=await api("/api/news");const items=data.items||[];if(!items.length){hideNewsToast();return}showNewsToast(items[0])}catch(e){}}
+function showNewsToast(item){const b=$("newsToast");if(!b||!item)return;const age=Date.now()-new Date(item.createdAt||0).getTime();if(!Number.isFinite(age)||age<0||age>86400000){hideNewsToast();return}const dismissed=newsToastDismissedId();if(dismissed&&dismissed===String(item.id))return;if(lastShownNewsId===String(item.id)&&!b.hidden)return;lastShownNewsId=String(item.id);b.dataset.kind="news";b.dataset.notificationId="";$("newsToastLabel").textContent="НОВОСТЬ";$("newsToastTitle").textContent=item.title||"Новость";$("newsToastBody").textContent=item.body||"";const link=$("newsToastLink");link.textContent="Читать все →";link.href="#news";const im=$("newsToastImage");if(im){im.hidden=!item.image;if(item.image)im.src=newsImageUrl((item.mobileImage&&matchMedia("(max-width: 800px)").matches)?item.mobileImage:item.image);}b.hidden=false;b.dataset.newsId=item.id||"";if(newsToastTimer)clearTimeout(newsToastTimer);newsToastTimer=setTimeout(()=>dismissNewsToast(item.id),10000)}
+async function checkSupportNotifications(){
+ const account=user();if(!account||account.role==="admin")return;
+ try{
+  const data=await api("/api/notifications");
+  const item=(data.items||[]).find(x=>String(x.newsId||"").startsWith("support:")&&!x.readAt);
+  if(!item)return;
+  const dismissed=localStorage.getItem("makoshSupportToastDismissed")||"";
+  if(dismissed===String(item.id))return;
+  const box=$("newsToast");if(!box)return;
+  if(box.dataset.kind==="support"&&box.dataset.notificationId===String(item.id)&&!box.hidden)return;
+  if(box.dataset.kind==="news"&&!box.hidden)return;
+  hideNewsToast();box.dataset.kind="support";box.dataset.notificationId=String(item.id);box.dataset.newsId="";
+  $("newsToastLabel").textContent="ТЕХ. ПОДДЕРЖКА";
+  $("newsToastTitle").textContent=item.title||"Новое сообщение от техподдержки";
+  $("newsToastBody").textContent=item.body||"Вам отправили новое сообщение.";
+  const image=$("newsToastImage");if(image){image.hidden=true;image.removeAttribute("src");}
+  const link=$("newsToastLink");link.textContent="Открыть диалог →";link.href="#support";
+  box.hidden=false;
+ }catch(e){}
+}
+async function openSupportNotification(event){
+ const box=$("newsToast");if(!box||box.dataset.kind!=="support")return;
+ event.preventDefault();const id=box.dataset.notificationId;
+ try{if(id)await api("/api/notifications/read",{method:"POST",body:JSON.stringify({id})});}catch(e){}
+ localStorage.setItem("makoshSupportToastDismissed",String(id||""));hideNewsToast();box.dataset.kind="";box.dataset.notificationId="";
+ const link=$("newsToastLink");link.textContent="Читать все →";link.href="#news";
+ location.hash="#support";
+}
+async function checkNewNews(){try{await checkSupportNotifications();const box=$("newsToast");if(box&&!box.hidden&&box.dataset.kind==="support")return;const data=await api("/api/news");const items=data.items||[];if(!items.length){if(!box?.dataset.kind||box.dataset.kind==="news")hideNewsToast();return}showNewsToast(items[0])}catch(e){}}
 $("pauseSite").onclick=async event=>{
  if(!confirm("Приостановить работу сайта и перейти в админку?"))return;
  const button=event.currentTarget;
@@ -1611,7 +1639,7 @@ async function subscriptionPanel(){
   if($('optOut'))$('optOut').onclick=()=>submit(false)
  }catch(e){console.warn(e)}
 }
-function startLiveUpdates(){if(newsLiveTimer)clearInterval(newsLiveTimer);syncSite();document.addEventListener("visibilitychange",syncSite);newsLiveTimer=setInterval(syncSite,4000);if(messageLiveTimer)clearInterval(messageLiveTimer);messageLiveTimer=setInterval(()=>{const u=user();if(!u)return;const chat=$("supportChat"),supportPage=$("support");const visible=(chat&&!chat.hidden)||(supportPage&&supportPage.classList.contains("active"));if(visible){if(u.role==="admin"){const activeThread=$("messageThread");if(activeThread&&activeThread.dataset.userId)openMessageThread(activeThread.dataset.userId);else loadMessageCenter()}else openMessageThread(u.id)}else if(u.role==="admin"&&location.hash==="#support")loadMessageCenter()},1800)}
+function startLiveUpdates(){if(newsLiveTimer)clearInterval(newsLiveTimer);syncSite();document.addEventListener("visibilitychange",syncSite);newsLiveTimer=setInterval(()=>{syncSite();checkSupportNotifications()},4000);if(messageLiveTimer)clearInterval(messageLiveTimer);messageLiveTimer=setInterval(()=>{const u=user();if(!u)return;const chat=$("supportChat"),supportPage=$("support");const visible=(chat&&!chat.hidden)||(supportPage&&supportPage.classList.contains("active"));if(visible){if(u.role==="admin"){const activeThread=$("messageThread");if(activeThread&&activeThread.dataset.userId)openMessageThread(activeThread.dataset.userId);else loadMessageCenter()}else openMessageThread(u.id)}else if(u.role==="admin"&&location.hash==="#support")loadMessageCenter()},1800)}
 
 
 
@@ -2076,7 +2104,7 @@ window.addEventListener("hashchange",route);renderCart();route();prefillCustomer
   window.addEventListener('resize',mount);
   window.addEventListener('pageshow',mount);
 })();
-(function setupNewsToast(){const cl=$("newsToastClose");if(cl)cl.onclick=()=>{const b=$("newsToast");dismissNewsToast(b&&b.dataset.newsId)};startLiveUpdates();checkNewNews()})();
+(function setupNewsToast(){const cl=$("newsToastClose");if(cl)cl.onclick=()=>{const b=$("newsToast");dismissNewsToast(b&&(b.dataset.kind==="support"?b.dataset.notificationId:b.dataset.newsId))};const link=$("newsToastLink");if(link)link.addEventListener("click",openSupportNotification);startLiveUpdates();checkNewNews();checkSupportNotifications()})();
 
 // Контент первого экрана и контакты редактируются в админке и применяются
 // без пересборки витрины. Карта и её виджет остаются статичными.
