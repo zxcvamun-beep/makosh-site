@@ -40,7 +40,12 @@ async function servePanel(req, res, url, apiOrigin) {
   } else {
     const name = file.slice(1);
     // Поддерживаем и прежнее расположение исходников в admin/.
-    for (const candidate of ["admin-" + name, path.join("admin", name), name]) {
+    // Корневой index.html — публичная страница кафе, а не интерфейс админки.
+    // Для /admin/ используем только выделенную разметку панели или встроенный fallback.
+    const candidates = file === "/index.html"
+      ? ["admin-index.html", path.join("admin", "index.html")]
+      : ["admin-" + name, path.join("admin", name), name];
+    for (const candidate of candidates) {
       try {
         content = await fs.promises.readFile(path.join(__dirname, candidate));
         break;
