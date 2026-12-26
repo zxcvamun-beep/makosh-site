@@ -1132,6 +1132,8 @@ async function route(req, res, pathname) {
       const submittedPhone = String(body.phone || "").trim() ||
         (!submittedLogin.includes("@") ? submittedLogin : "");
       const rawPhone = submittedPhone;
+      if (pathname === "/api/register" && rawPhone && !/^7\d{10}$/.test(rawPhone))
+        return send(res, 400, { error: "Введите ровно 11 цифр российского номера, начиная с 7." });
       const phone = normalizePhone(rawPhone);
       const legacyEmail = submittedEmail.toLowerCase();
       const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(legacyEmail);
