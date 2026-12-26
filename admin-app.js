@@ -800,7 +800,15 @@ $("#auth").onsubmit = async (e) => {
       `<span class="avatar">${esc(me.name[0])}</span><div>${esc(me.name)}<br><small>${roles[me.role]}</small></div>`;
     $("#shell").hidden = false;
     $("#login").hidden = true;
-    route();
+    try {
+      route();
+    } catch (routeError) {
+      console.error("Ошибка открытия админ-панели:", routeError);
+      $(".heading h1").textContent = "Панель управления";
+      $("nav").innerHTML = pages.filter(allowed).map((p) => `<a href="#${p[0]}">${icon(p[2])}${p[1]}</a>`).join("");
+      content.innerHTML = `<section class="card"><h2>Не удалось открыть раздел</h2><p>${esc(routeError?.message || "Неизвестная ошибка")}</p><button type="button" id="retryPanelRoute">Повторить</button></section>`;
+      $("#retryPanelRoute").onclick = () => { try { route(); } catch (error) { content.textContent = error.message; } };
+    }
   } catch (e) {
     $("#authError").textContent = e.message;
   } finally {
@@ -809,36 +817,6 @@ $("#auth").onsubmit = async (e) => {
     b.textContent = "Войти";
     b.removeAttribute("aria-busy");
   }
-};
-const recoveryBox = $("adminRecovery");
-$("adminForgotToggle").onclick = () => {
-  recoveryBox.hidden = false;
-  $("adminRecoveryStatus").textContent = "";
-  $("adminResetForm").hidden = true;
-};
-$("adminRecoveryBack").onclick = () => { recoveryBox.hidden = true; };
-$("adminSendCode").onclick = async () => {
-  const button = $("adminSendCode"), status = $("adminRecoveryStatus");
-  button.disabled = true; status.textContent = "Отправляем код…";
-  try {
-    const result = await api("admin/password/forgot", {});
-    status.textContent = result.message || "Если адрес настроен, код отправлен.";
-    $("adminResetForm").hidden = false;
-    $("adminResetCode").focus();
-  } catch (error) { status.textContent = error.message; }
-  finally { button.disabled = false; }
-};
-$("adminResetForm").onsubmit = async (event) => {
-  event.preventDefault();
-  const button = event.currentTarget.querySelector("button[type=submit]"), status = $("adminRecoveryStatus");
-  button.disabled = true; status.textContent = "Проверяем код…";
-  try {
-    const result = await api("admin/password/reset", { code: $("adminResetCode").value.trim(), password: $("adminResetPassword").value });
-    status.textContent = result.message || "Пароль изменён. Теперь войдите.";
-    $("adminResetForm").reset();
-    $("adminResetForm").hidden = true;
-  } catch (error) { status.textContent = error.message; }
-  finally { button.disabled = false; }
 };
 let state = {};
 function route() {
