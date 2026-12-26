@@ -110,9 +110,7 @@ const pages = [
   ["adminNews", "Новости", "Newspaper", "editor"],
   ["adminCertificates", "Сертификаты", "Ticket", "*"],
   ["adminRewards", "Баллы и кешбек", "Banknote", "admin"],
-  ["adminSecurity", "Безопасность", "ShieldCheck"],
   ["adminAI", "Макошь ИИ", "Sparkles", "editor"],
-  ["adminExtensions", "Расширения", "Blocks", "*"],
   ["adminSettings", "Настройки", "Settings"],
 ];
 let token = "",
@@ -2020,7 +2018,6 @@ function settings() {
           info("Сайт", i.site),
           info("Панель", i.panel),
           '<div class="hint">Статус отражает конфигурацию. Ключи меняются на сервере в переменных окружения. После замены перезапустите сервис.</div>',
-          '<a class="btn" href="#adminSecurity">Безопасность</a>'
         )
     )
   );
