@@ -192,7 +192,9 @@ let token = "",
   ordersTab = "work",
   newsTab = "published",
   clientTab = "info",
-  clientAction = "";
+  clientAction = "",
+  clientMessages = [],
+  clientMessagesUserId = "";
 const admin = () => me?.role === "admin";
 const allowed = ([, , , role]) => admin() || role === "*" || role === me?.role;
 const api = async (path, body, revision, method = body ? "POST" : "GET") => {
@@ -1740,7 +1742,7 @@ function clientOrderRows(orders) {
   return (orders || []).map((o) => `<article class="client-order-row"><div><strong>№ ${esc(String(o.id).slice(0, 8))}</strong><span class="meta">${esc(date(o.createdAt))}</span><p>${esc(o.items || "Состав заказа не указан")}</p><span class="meta">${esc(orderSummary(o))} · ${esc(statuses[o.status] || o.status || "Новый")}</span></div><b>${esc(rub(o.payable ?? o.total ?? 0))}</b>${btn("order", "Открыть", "ChevronRight", o.id, "plain")}</article>`).join("") || empty("Заказов пока нет", "ShoppingBag");
 }
 function clientProfileTabs() {
-  return `<div class="client-profile-tabs" role="tablist" aria-label="Разделы клиента">${[["info", "Информация"], ["operations", "Операции"], ["points", "Баллы"], ["recommendations", "Рекомендации"], ["certificates", "Сертификаты"], ["orders", "Заказы"]].map(([key, label]) => `<button type="button" data-action="clientTab" data-id="${key}" class="${clientTab === key ? "selected" : ""}" role="tab" aria-selected="${clientTab === key}">${label}</button>`).join("")}</div>`;
+  return `<div class="client-profile-tabs" role="tablist" aria-label="Разделы клиента">${[["info", "Информация"], ["operations", "Операции"], ["points", "Баллы"], ["recommendations", "Рекомендации"], ["certificates", "Сертификаты"], ["orders", "Заказы"], ["messages", "Сообщения"]].map(([key, label]) => `<button type="button" data-action="clientTab" data-id="${key}" class="${clientTab === key ? "selected" : ""}" role="tab" aria-selected="${clientTab === key}">${label}</button>`).join("")}</div>`;
 }
 function userProfile() {
   const p = state;
@@ -1759,7 +1761,9 @@ function userProfile() {
   const recommendationsTab = `<section class="client-section"><h2>Рекомендации</h2><p class="empty">Рекомендаций пока нет.</p></section>`;
   const certificatesTab = `<section class="client-section"><h2>Сертификаты</h2>${loyaltyBanners(p.loyalty) || '<p class="empty">Сертификатов пока нет</p>'}</section>`;
   const ordersTabMarkup = `<section class="client-section"><div class="client-section-heading"><h2>Заказы</h2><span class="meta">${(p.orders || []).length} заказов</span></div><div class="client-orders-list">${clientOrderRows(p.orders)}</div></section>`;
-  const content = clientTab === "operations" ? operationsTab : clientTab === "points" ? pointsTab : clientTab === "recommendations" ? recommendationsTab : clientTab === "certificates" ? certificatesTab : clientTab === "orders" ? ordersTabMarkup : infoTab;
+  const messageRows = clientMessagesUserId === u.id ? clientMessages.map((m) => `<div class="bubble ${m.senderRole === "admin" ? "mine" : ""}"><div class="text">${esc(m.body)}</div><small>${esc(date(m.createdAt))}</small></div>`).join("") : "";
+  const messagesTab = `<section class="client-section client-message-panel"><div class="client-section-heading"><h2>Сообщения клиенту</h2><span class="meta">История переписки</span></div><p class="hint">Сообщения сохраняются в истории поддержки и будут доступны клиенту после следующего входа на сайт.</p><div class="chat client-profile-chat">${messageRows || (clientMessagesUserId === u.id ? '<p class="empty">Сообщений пока нет</p>' : '<p class="empty">Загрузка переписки…</p>')}</div><label class="client-message-compose">Новое сообщение<textarea id="clientProfileMessage" maxlength="3000" rows="3" placeholder="Напишите сообщение клиенту"></textarea></label><button type="button" class="primary" data-action="sendClientMessage" data-id="${esc(u.id)}">Отправить сообщение</button></section>`;
+  const content = clientTab === "operations" ? operationsTab : clientTab === "points" ? pointsTab : clientTab === "recommendations" ? recommendationsTab : clientTab === "certificates" ? certificatesTab : clientTab === "orders" ? ordersTabMarkup : clientTab === "messages" ? messagesTab : infoTab;
   return stack(top, clientProfileTabs(), content);
 }
 
@@ -1825,8 +1829,36 @@ actions.dashboardPeriod = (id) => {
 actions.userTurnover = (id) => {
   if (["day", "week", "month", "halfyear", "year"].includes(id)) { userTurnoverPeriod = id; paint(); }
 };
-actions.clientTab = (id) => {
-  if (["info", "operations", "points", "recommendations", "certificates", "orders"].includes(id)) { clientTab = id; paint(); }
+async function loadClientMessages(userId = state.user?.id) {
+  if (!userId) return;
+  const { items = [] } = await api("messages?userId=" + encodeURIComponent(userId));
+  if (state.user?.id !== userId || clientTab !== "messages") return;
+  clientMessages = items;
+  clientMessagesUserId = userId;
+  paint();
+}
+actions.clientTab = async (id) => {
+  if (["info", "operations", "points", "recommendations", "certificates", "orders", "messages"].includes(id)) {
+    clientTab = id;
+    paint();
+    if (id === "messages") await loadClientMessages();
+  }
+};
+actions.sendClientMessage = async (id, button) => {
+  const field = content.querySelector("#clientProfileMessage");
+  const body = field?.value.trim() || "";
+  if (!body) throw Error("Введите текст сообщения.");
+  button.disabled = true;
+  try {
+    await api("messages", { userId: id, body });
+    clientMessagesUserId = id;
+    const result = await api("messages?userId=" + encodeURIComponent(id));
+    clientMessages = result.items || [];
+    toast("Сообщение сохранено в истории поддержки");
+    paint();
+  } finally {
+    button.disabled = false;
+  }
 };
 actions.clientPoints = () => { clientAction = "points"; clientTab = "points"; paint(); };
 actions.clientStatus = (id) => {

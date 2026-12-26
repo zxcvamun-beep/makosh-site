@@ -1292,7 +1292,7 @@ async function route(req, res, pathname) {
     const target = readUsers().find((u) => u.id === targetUserId);
     if (!target || !customer(target)) return send(res, 404, { error: "Покупатель не найден." });
     const result = await db.query(
-      'SELECT id,user_id AS "userId",sender_id AS "senderId",sender_role AS "senderRole",body,created_at AS "createdAt" FROM (SELECT * FROM makosh_messages WHERE user_id=$1 ORDER BY created_at DESC LIMIT 500) recent ORDER BY created_at ASC',
+      'SELECT id,user_id AS "userId",sender_id AS "senderId",sender_role AS "senderRole",body,created_at AS "createdAt" FROM makosh_messages WHERE user_id=$1 ORDER BY created_at ASC',
       [targetUserId]
     );
     await db.query(

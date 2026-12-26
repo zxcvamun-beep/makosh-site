@@ -1249,3 +1249,11 @@ summary {
 .order-sound-popover-actions button { font-size:15px; }
 .order-sound-remove { color:#a03d33 !important; }
 @media (max-width:600px) { .order-sound-popover { position:fixed; top:72px; right:14px; } }
+
+/* Customer profile support conversation */
+.client-message-panel { display:flex; flex-direction:column; align-items:flex-start; gap:14px; }
+.client-message-panel > .client-section-heading, .client-message-panel > .hint { width:100%; }
+.client-profile-chat { width:100%; max-height: min(52vh, 560px); min-height:180px; padding:14px; border:1px solid var(--line); border-radius:12px; background:#fbfbf8; }
+.client-profile-chat .bubble small { display:block; margin-top:6px; color:var(--muted); font-size:11px; }
+.client-message-compose { display:flex; flex-direction:column; gap:7px; width:100%; font-weight:600; }
+.client-message-compose textarea { width:100%; min-height:88px; padding:12px; border:1px solid var(--line); border-radius:10px; resize:vertical; font:inherit; }
