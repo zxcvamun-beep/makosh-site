@@ -1777,7 +1777,7 @@ function adminOrderPage() {
   const earned = Number(o.pointsEarned) || 0;
   const items = o.lines || [{ label: o.items || "Состав заказа не указан" }];
   const itemRows = items.map(item => {
-    const source = img(item.image || item.imageUrl || item.img || item.photo);
+    const source = img(item.image);
     const photo = source ? '<img src="' + source + '" alt="" width="56" height="56">' : "";
     const price = item.amount ?? (items.length === 1 ? total || amount : null);
     return `<div class="admin-order-item-row">
