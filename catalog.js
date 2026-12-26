@@ -332,7 +332,8 @@ module.exports = async function catalog({
       const published = dish && view.find(p => p.id === dish.id);
       return {
         label,
-        image: published?.mobileImg || published?.img || dish?.img || null,
+        image: (typeof item === "object" && (item.image || item.imageUrl || item.img || item.photo)) ||
+          published?.mobileImg || published?.img || dish?.mobileImg || dish?.img || dish?.image || null,
         amount: Number.isFinite(item.price) && Number.isInteger(item.qty) ? item.price * item.qty : null,
       };
     });

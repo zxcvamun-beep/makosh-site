@@ -887,9 +887,11 @@ async function load(silent = false) {
     } else if (page === "adminUser") next = await get("users/" + encodeURIComponent(profileId));
     else if (page === "adminOrder") next = { order: await get("orders/" + encodeURIComponent(orderId)) };
     else if (endpoints[page]) {
-      const route = ["adminOrders", "adminStatistics", "adminOperations"].includes(page)
-        ? endpoints[page] + "?period=" + encodeURIComponent(period)
-        : endpoints[page];
+      const route = page === "adminOrders"
+        ? endpoints[page] + "?period=all"
+        : ["adminStatistics", "adminOperations"].includes(page)
+          ? endpoints[page] + "?period=" + encodeURIComponent(period)
+          : endpoints[page];
       const response = await get(route);
       next = ["adminOrders", "adminOperations"].includes(page)
         ? { orders: normalizeOrderData(response) }
@@ -1775,7 +1777,7 @@ function adminOrderPage() {
   const earned = Number(o.pointsEarned) || 0;
   const items = o.lines || [{ label: o.items || "Состав заказа не указан" }];
   const itemRows = items.map(item => {
-    const source = img(item.image);
+    const source = img(item.image || item.imageUrl || item.img || item.photo);
     const photo = source ? '<img src="' + source + '" alt="" width="56" height="56">' : "";
     const price = item.amount ?? (items.length === 1 ? total || amount : null);
     return `<div class="admin-order-item-row">

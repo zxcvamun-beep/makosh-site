@@ -562,7 +562,8 @@ function siteOrderStats(orders) {
 function periodWindow(period = "month", now = new Date()) {
   const end = new Date(now);
   const start = new Date(end);
-  if (period === "day") start.setUTCHours(0, 0, 0, 0);
+  if (period === "all") start.setTime(0);
+  else if (period === "day") start.setUTCHours(0, 0, 0, 0);
   else if (period === "week") {
     start.setUTCHours(0, 0, 0, 0);
     const weekday = start.getUTCDay() || 7;
@@ -1754,7 +1755,7 @@ async function route(req, res, pathname) {
       });
     }
     const userId = url.searchParams.get("userId");
-    const period = ["day", "week", "month", "halfyear", "year"].includes(url.searchParams.get("period"))
+    const period = ["all", "day", "week", "month", "halfyear", "year"].includes(url.searchParams.get("period"))
       ? url.searchParams.get("period")
       : "month";
     let orders = readOrders();
