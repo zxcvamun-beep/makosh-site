@@ -1132,8 +1132,6 @@ async function route(req, res, pathname) {
       const submittedPhone = String(body.phone || "").trim() ||
         (!submittedLogin.includes("@") ? submittedLogin : "");
       const rawPhone = submittedPhone;
-      if (pathname === "/api/register" && rawPhone && !/^7\d{10}$/.test(rawPhone))
-        return send(res, 400, { error: "Введите ровно 11 цифр российского номера, начиная с 7." });
       const phone = normalizePhone(rawPhone);
       const legacyEmail = submittedEmail.toLowerCase();
       const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(legacyEmail);
@@ -1268,7 +1266,14 @@ async function route(req, res, pathname) {
     if (!sess) return send(res, 401, { error: "Требуется вход." });
     if (!requireMessagingDb(res)) return;
     const result = await db.query(
-      'SELECT id,news_id AS "newsId",title,body,created_at AS "createdAt",read_at AS "readAt" FROM makosh_notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100',
+      `SELECT n.id,n.news_id AS "newsId",n.title,n.body,n.created_at AS "createdAt",n.read_at AS "readAt"
+       FROM makosh_notifications n
+       WHERE n.user_id=$1 AND n.read_at IS NULL
+         AND (n.news_id NOT LIKE 'support:%' OR EXISTS (
+           SELECT 1 FROM makosh_messages m
+           WHERE m.id=SUBSTRING(n.news_id FROM 9) AND m.user_id=n.user_id AND m.read_at IS NULL
+         ))
+       ORDER BY n.created_at DESC LIMIT 100`,
       [sess.user.id]
     );
     return send(res, 200, { items: result.rows });
@@ -1307,6 +1312,18 @@ async function route(req, res, pathname) {
       "UPDATE makosh_messages SET read_at=NOW() WHERE user_id=$1 AND sender_role<>$2 AND read_at IS NULL",
       [targetUserId, operator(sess.user) ? "admin" : "user"]
     );
+    // A support notification belongs only to this customer. Once its message is read,
+    // permanently mark the matching notification as read so it cannot reappear.
+    if (!operator(sess.user)) {
+      await db.query(
+        `UPDATE makosh_notifications n SET read_at=COALESCE(n.read_at,NOW())
+         WHERE n.user_id=$1 AND n.news_id LIKE 'support:%'
+           AND EXISTS (SELECT 1 FROM makosh_messages m
+                       WHERE m.id=SUBSTRING(n.news_id FROM 9)
+                         AND m.user_id=n.user_id AND m.read_at IS NOT NULL)`,
+        [sess.user.id]
+      );
+    }
     return send(res, 200, {
       user: { id: target.id, name: target.name, email: target.email },
       items: result.rows,
