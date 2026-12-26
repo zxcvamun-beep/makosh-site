@@ -1455,12 +1455,12 @@ actions.drop = (_, b) => b.closest(".modifier").remove();
 actions.extra = () => $("#modifiers").insertAdjacentHTML("beforeend", modifier());
 function photo(value, kind = "menu") {
   const guidance = kind === "news"
-    ? "Файл или прямая ссылка. Фото целиком поместится в кадр 1200×675 для компьютера и 720×405 для телефона. Свободные края заполнятся размытым фоном."
+    ? "Вставьте ссылку на фото или открытую страницу, например пин Pinterest. При сохранении загрузится только изображение. Фото целиком поместится в кадр 1200×675 для компьютера и 720×405 для телефона. Свободные края заполнятся размытым фоном."
     : "Фото автоматически подгоняется под размер 800×800. Края могут обрезаться.";
   return stack(
     row(
       thumb(value) +
-        `<div class="fill">${input("url", "Ссылка на фото", value?.startsWith("data:") ? "" : value, "text", 'placeholder="https://…"')}</div>`
+        `<div class="fill">${input("url", kind === "news" ? "Ссылка на фото или страницу" : "Ссылка на фото", value?.startsWith("data:") ? "" : value, "text", 'placeholder="https://…"')}</div>`
     ),
     '<label>Загрузить фото до 4 МБ<input type="file" name="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>',
     `<small class="image-guidance">${guidance}</small>`,
