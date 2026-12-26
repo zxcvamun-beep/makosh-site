@@ -148,6 +148,7 @@ function create({
     }
     return {
       ...current,
+      sitePaused: current.sitePaused === true,
       orderSound: normalizeOrderSound(current.orderSound),
       statusColors: normalizeStatusColors(current.statusColors),
       workingHours: normalizeWorkingHours(current.workingHours),
@@ -212,6 +213,13 @@ function create({
         });
       if (req.method === "POST") {
         check(req, rev);
+        if (b.sitePaused !== undefined && typeof b.sitePaused !== "boolean")
+          fail(400, "Проверьте режим работы сайта.");
+        if (typeof b.sitePaused === "boolean" && Object.keys(b).length === 1) {
+          const next = { ...current, sitePaused: b.sitePaused };
+          await state.write("settings", next);
+          return send(res, 200, { ok: true, sitePaused: next.sitePaused, revision: revision(config()) });
+        }
         if (typeof b.acceptOrders !== "boolean") fail(400, "Укажите режим заказов.");
         const previous = current.content || {};
         const orderSound = normalizeOrderSound(b.orderSound, current.orderSound);
@@ -220,6 +228,7 @@ function create({
         await state.write("settings", {
           notice: field(b.notice, 300),
           acceptOrders: b.acceptOrders,
+          sitePaused: b.sitePaused ?? current.sitePaused,
           orderSound,
           statusColors,
           workingHours,

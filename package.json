@@ -11,7 +11,9 @@
     "test:resend": "node scripts/test-resend.js"
   },
   "dependencies": {
+    "ipaddr.js": "^2.5.0",
     "pg": "^8.13.1",
-    "resend": "^6.50.0"
+    "resend": "^6.50.0",
+    "sharp": "^0.35.6"
   }
 }

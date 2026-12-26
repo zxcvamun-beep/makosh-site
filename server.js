@@ -4,6 +4,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { Pool } = require("pg");
 const ai = require("./ai");
+const images = require("./site-images");
 const gifts = require("./gifts");
 let greetings;
 const localAI = require("./local-ai");
@@ -787,6 +788,23 @@ async function initialize() {
   });
   greetings = gifts.create({ ...shared, writeUsers, mail, settings: control.config });
 }
+// Не задерживаем заказы и вход других пользователей во время загрузки фото.
+// При записи заново проверяем сессию, роль и ревизию в общей очереди.
+async function preparePictures(req, pathname) {
+  const match = /^\/api\/admin\/(news|menu|settings)$/.exec(pathname);
+  if (!match) return;
+  const actor = getSessionUser(req)?.user;
+  const kind = match[1];
+  if (!actor || !(actor.role === "admin" || (actor.role === "editor" && kind !== "settings"))) return;
+  if (kind !== "settings") return catalog.preparePicture(req.body, kind, site);
+  const content = req.body.content;
+  if (!content) return;
+  const before = control.config().content;
+  for (const key of ["heroImage", "loyaltyImage"]) {
+    if (content[key] && content[key] !== before[key])
+      content[key] = await images.prepare(content[key], site, key);
+  }
+}
 let pending = Promise.resolve();
 const server = http.createServer(async (req, res) => {
   try {
@@ -823,7 +841,8 @@ const server = http.createServer(async (req, res) => {
         return await work;
       }
       if (["POST", "DELETE"].includes(req.method)) {
-        req.body = await readBody(req);
+        req.body = await readBody(req, pathname === "/api/admin/settings" ? 12 * 1024 * 1024 : undefined);
+        if (req.method === "POST") await preparePictures(req, pathname);
         if (!pathname.startsWith("/api/admin/ai/")) {
           const work = pending.then(() => route(req, res, pathname));
           pending = work.catch(() => {});
@@ -856,12 +875,9 @@ function ordersAreOpen(settings, now = new Date()) {
   return close > open ? current >= open && current < close : current >= open || current < close;
 }
 
-function workingHoursMessage(settings) {
-  const schedule = settings?.workingHours;
-  if (!schedule || schedule.alwaysOpen === true) return "";
-  const labels = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
-  const parts = (schedule.days || []).map((day, index) => day?.enabled !== false ? `${labels[index]} ${day.open}–${day.close}` : "").filter(Boolean);
-  return parts.length ? " Время работы: " + parts.join(", ") + "." : "";
+const closedMessage = "В данный момент заказы не принимаются.";
+function canOrder(config) {
+  return !config.sitePaused && config.acceptOrders && ordersAreOpen(config);
 }
 
 function publicCmsContent() {
@@ -876,12 +892,15 @@ function publicCmsContent() {
 }
 async function route(req, res, pathname) {
   const method = req.method;
+  if (method === "POST" && ["/api/orders", "/api/bookings", "/api/reviews", "/api/register"].includes(pathname)
+      && control.config().sitePaused)
+    fail(503, "Сайт находится в разработке.");
   if (pathname === "/api/site" && method === "GET") {
     const config = control.config();
     const content = publicCmsContent();
     return send(res, 200, {
       ...config,
-      ordersOpen: ordersAreOpen(config),
+      ordersOpen: canOrder(config),
       content,
       siteContent: content,
       mailEnabled: mail.enabled,
@@ -909,28 +928,12 @@ async function route(req, res, pathname) {
   }
   if (pathname === "/api/news-image" && method === "GET") {
     const source = new URL(req.url, "http://localhost").searchParams.get("url") || "";
-    let target;
-    try { target = new URL(source); } catch { return send(res, 400, { error: "Некорректная ссылка на изображение." }); }
-    if (!["http:", "https:"].includes(target.protocol) || /^(localhost|127\.|0\.0\.0\.0|::1|10\.|192\.168\.|169\.254\.)/i.test(target.hostname))
-      return send(res, 400, { error: "Разрешены только внешние ссылки на изображения." });
-    try {
-      const response = await fetch(target, {
-        redirect: "follow",
-        headers: { Accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8", "User-Agent": "MakoshNewsImage/1.0" },
-      });
-      if (!response.ok) return send(res, 404, { error: "Изображение по ссылке не найдено." });
-      const type = (response.headers.get("content-type") || "").split(";", 1)[0].toLowerCase();
-      if (!type.startsWith("image/")) return send(res, 415, { error: "Ссылка ведёт не на изображение." });
-      const length = Number(response.headers.get("content-length") || 0);
-      if (length > 8 * 1024 * 1024) return send(res, 413, { error: "Изображение слишком большое." });
-      const data = Buffer.from(await response.arrayBuffer());
-      if (data.length > 8 * 1024 * 1024) return send(res, 413, { error: "Изображение слишком большое." });
-      res.writeHead(200, { "Content-Type": type, "Content-Length": data.length, "Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff" });
-      return res.end(data);
-    } catch (error) {
-      console.error("Не удалось получить изображение новости", error.message);
-      return send(res, 502, { error: "Не удалось загрузить изображение по ссылке." });
-    }
+    const data = await images.legacyImage(source);
+    res.writeHead(200, {
+      "Content-Type": "image/webp", "Content-Length": data.length,
+      "Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff"
+    });
+    return res.end(data);
   }
   if (pathname === "/api/site-content" && method === "GET")
     return send(res, 200, { content: publicCmsContent() });
@@ -1130,12 +1133,16 @@ async function route(req, res, pathname) {
       const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(legacyEmail);
       const birthDate = normalizeBirthDate(body.birthDate);
       const password = String(body.password || "");
+      if (rawPhone && (!phone || !/^\+?[\d ()-]+$/.test(rawPhone)))
+        return send(res, 400, { error: "Укажите корректный номер телефона." });
+      if (pathname === "/api/register" && submittedEmail && !validEmail)
+        return send(res, 400, { error: "Проверьте адрес электронной почты." });
       if (pathname === "/api/register" && !phone && !validEmail)
-        return send(res, 400, { error: "Укажите корректный e-mail Gmail." });
-      if (pathname === "/api/register" && validEmail && !birthDate)
+        return send(res, 400, { error: "Укажите номер телефона или электронную почту." });
+      if (pathname === "/api/register" && (validEmail || body.birthDate) && !birthDate)
         return send(res, 400, { error: "Укажите корректную дату рождения." });
       if (pathname === "/api/login" && !phone && !validEmail)
-        return send(res, 400, { error: "Укажите e-mail Gmail или номер телефона." });
+        return send(res, 400, { error: "Укажите электронную почту или номер телефона." });
       if (password.length < 6 || password.length > 200) {
         return send(res, 400, { error: "Пароль должен содержать минимум 6 символов." });
       }
@@ -1548,8 +1555,7 @@ async function route(req, res, pathname) {
       if (!sess)
         return send(res, 401, { error: "Для оформления заказа зарегистрируйтесь или войдите в аккаунт." });
       const settings = control.config();
-      if (!settings.acceptOrders) fail(409, "Приём заказов временно приостановлен.");
-      if (!ordersAreOpen(settings)) fail(409, "Сейчас заказы не принимаются." + workingHoursMessage(settings));
+      if (!canOrder(settings)) fail(409, closedMessage);
       const currentLoyalty = loyaltyForUser(sess.user, readOrders());
       const currentCertificate = currentLoyalty.currentId
         ? currentLoyalty.certificates.find((certificate) => String(certificate.id) === String(currentLoyalty.currentId))
@@ -1575,11 +1581,7 @@ async function route(req, res, pathname) {
           : String(body.email || "")
               .trim()
               .toLowerCase() || null,
-        userName: sess
-          ? sess.user.name
-          : String(body.name || "")
-              .trim()
-              .slice(0, 100),
+        userName: field(body.name, 100) || sess.user.name,
         phone,
         items: normalized,
         itemsLabel: normalized.map((x) => x.name + " × " + x.qty).join(", "),
@@ -1862,6 +1864,13 @@ async function route(req, res, pathname) {
   ) {
     res.writeHead(404);
     return res.end("Not found");
+  }
+  if (relative.toLowerCase() === "site.html") {
+    res.setHeader("Cache-Control", "no-store");
+    if (control.config().sitePaused) {
+      res.writeHead(200, { "Content-Type": types[".html"] });
+      return res.end(await fs.promises.readFile(path.join(root, "maintenance.html")));
+    }
   }
   // Поддерживаем прежние ссылки из базы и обе раскладки файлов.
   const legacyAsset = /^(?:assets\/)?(?:hero|story)\.jpg$/.test(relative)

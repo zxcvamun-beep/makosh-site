@@ -27,21 +27,29 @@ module.exports = function menuImages() {
   function publish(menu, news) {
     const next = new Map();
     const images = new Map();
-    const items = menu.map((item) => {
-      const match = /^data:(image\/(?:jpeg|png|gif|webp));base64,/.exec(item.img);
-      if (!match) return item;
-      const key = createHash("sha256").update(item.img).digest("hex");
+    function publishPhoto(value) {
+      if (!value) return value;
+      if (images.has(value)) return images.get(value);
+      const match = /^data:(image\/(?:jpeg|png|gif|webp));base64,/.exec(value);
+      if (!match) return value;
+      const key = createHash("sha256").update(value).digest("hex");
       const path = "/api/menu-image/" + key;
-      next.set(path, photos.get(path) || { url: item.img, type: match[1] });
-      images.set(item.img, path);
-      return { ...item, img: path, mobileImg: path + "/mobile" };
+      next.set(path, photos.get(path) || { url: value, type: match[1] });
+      images.set(value, path);
+      return path;
+    }
+    const items = menu.map((item) => {
+      const img = publishPhoto(item.img);
+      return img === item.img ? item : { ...item, img, mobileImg: img + "/mobile" };
+    });
+    // Браузер загружает только нужный размер, а JSON ленты не дублирует фото.
+    const feed = news.map((entry) => {
+      const image = publishPhoto(entry.image);
+      const mobileImage = publishPhoto(entry.mobileImage) ||
+        (image !== entry.image ? image + "/mobile" : null);
+      return { ...entry, image, mobileImage };
     });
     photos = next;
-    // Анонс блюда не должен повторно загружать исходник через список новостей.
-    const feed = news.map((entry) => {
-      const path = images.get(entry.image);
-      return path ? { ...entry, image: path, mobileImage: path + "/mobile" } : entry;
-    });
     return { items, feed };
   }
 

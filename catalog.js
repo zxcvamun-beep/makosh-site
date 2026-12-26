@@ -1,3 +1,4 @@
+const images = require("./site-images");
 const rewards = require("./rewards");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -40,6 +41,7 @@ module.exports = async function catalog({
   reviewsFile,
   send,
 }) {
+  const publishedImages = require("./menu-images")();
   const file = (key) => path.join(dataDir, key + ".json");
   const journal = file("content-pending");
   function saveLocal(data) {
@@ -77,7 +79,9 @@ module.exports = async function catalog({
     menu = menu.slice().sort((a, b) => rank.get(a.cat) - rank.get(b.cat) || bySort(a, b));
     view = menu.filter((p) => p.available !== false && categories[rank.get(p.cat)]?.available !== false);
     news = news.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    feed = news.filter((n) => n.published !== false);
+    const published = publishedImages.publish(view, news.filter((n) => n.published !== false));
+    view = published.items;
+    feed = published.feed;
     menuRev = revision([menu, categories]);
     newsRev = revision(news);
     reviews = Array.isArray(reviews) ? reviews.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))) : [];
@@ -132,6 +136,21 @@ module.exports = async function catalog({
       categories.push({ id: id(), name: cat, sort: categories.length * 10, available: true });
   if (!stored || revision(categories) !== revision(stored)) await commit({ categories });
   else refresh();
+  async function preparePicture(body, kind, site) {
+    if (kind === "news") {
+      const old = body.id ? required(news, body.id) : null;
+      if (body.image === undefined || (old?.image?.startsWith("data:") && old.mobileImage && body.image === old.image)) {
+        delete body.image;
+        delete body.mobileImage;
+      } else if (!String(body.image || "").trim()) {
+        body.image = body.mobileImage = null;
+      } else {
+        Object.assign(body, await images.prepare(body.image, site, "news"));
+      }
+    } else if (body.img && body.img !== (body.id && required(menu, body.id).img)) {
+      body.img = await images.prepare(body.img, site, "menu");
+    }
+  }
   async function handle(req, res, kind, key) {
     const isNews = kind === "news",
       rev = isNews ? newsRev : menuRev;
@@ -323,7 +342,9 @@ module.exports = async function catalog({
   }
   return {
     handle,
+    preparePicture,
     quote,
+    serveImage: publishedImages.serve,
     publicMenu: () => view,
     publicNews: () => feed,
     publicReviews,

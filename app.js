@@ -208,6 +208,7 @@ const tabs = (choices) =>
     "tabbar"
   );
 const img = (value) => {
+  if (!value) return "";
   try {
     const u = new URL(value, API);
     if (u.protocol === "data:" || u.origin === API) return esc(u.href);
@@ -1229,94 +1230,31 @@ actions.drop = (_, b) => b.closest(".modifier").remove();
 actions.extra = () => $("#modifiers").insertAdjacentHTML("beforeend", modifier());
 function photo(value, kind = "menu") {
   const guidance = kind === "news"
-    ? "Для ПК рекомендуемый размер 1200×675 px (16:9). Вставьте прямую ссылку на изображение или загрузите файл. Сайт сохранит полное изображение без обрезки."
-    : "Рекомендуем фото 800×800 пикселей. Загрузите один файл. Для телефона сайт автоматически подготовит уменьшенное фото, на компьютере покажет полную версию.";
+    ? "Файл или прямая ссылка. Фото целиком поместится в кадр 1200×675 для компьютера и 720×405 для телефона. Свободные края заполнятся размытым фоном."
+    : "Фото автоматически подгоняется под размер 800×800. Края могут обрезаться.";
   return stack(
     row(
       thumb(value) +
-        `<div class="fill">${input("url", "Ссылка на фото", value?.startsWith("data:") ? "" : value, "text", 'maxlength="2048"')}</div>`
+        `<div class="fill">${input("url", "Ссылка на фото", value?.startsWith("data:") ? "" : value, "text", 'placeholder="https://…"')}</div>`
     ),
     '<label>Загрузить фото до 4 МБ<input type="file" name="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>',
     `<small class="image-guidance">${guidance}</small>`,
     value ? checkbox("remove", "Убрать текущее фото", false) : ""
   );
 }
-async function optimizedImageData(file) {
-  if (!file || !file.size) return "";
+async function imageData(file) {
   if (!file.type.startsWith("image/")) throw Error("Выберите файл изображения.");
   if (file.size > 4194304) throw Error("Максимальный размер файла — 4 МБ.");
-  const read = (source) => new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
     reader.onerror = () => reject(Error("Не удалось прочитать изображение."));
-    reader.readAsDataURL(source);
+    reader.readAsDataURL(file);
   });
-  if (file.type === "image/gif" || typeof createImageBitmap !== "function") return read(file);
-  try {
-    const bitmap = await createImageBitmap(file);
-    const maxEdge = 1600;
-    if (file.size <= 1200000 && bitmap.width <= maxEdge && bitmap.height <= maxEdge) {
-      bitmap.close?.();
-      return read(file);
-    }
-    const scale = Math.min(1, maxEdge / bitmap.width, maxEdge / bitmap.height);
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close?.();
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", .84));
-    if (!blob || blob.size >= file.size) return read(file);
-    return read(blob);
-  } catch (_) {
-    return read(file);
-  }
 }
-async function responsiveNewsImages(file) {
-  if (!file || !file.size) return { image: "", mobileImage: "" };
-  if (!file.type.startsWith("image/")) throw Error("Выберите файл изображения.");
-  if (file.size > 4194304) throw Error("Максимальный размер файла — 4 МБ.");
-  const read = (source) => new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(Error("Не удалось прочитать изображение."));
-    reader.readAsDataURL(source);
-  });
-  if (typeof createImageBitmap !== "function" || file.type === "image/gif") {
-    const source = await read(file);
-    return { image: source, mobileImage: source };
-  }
-  let bitmap;
-  try { bitmap = await createImageBitmap(file); } catch (_) {
-    const source = await read(file);
-    return { image: source, mobileImage: source };
-  }
-  const make = (maxEdge) => new Promise((resolve) => {
-    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext("2d");
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    canvas.toBlob((blob) => resolve(blob), "image/webp", .92);
-  });
-  try {
-    const [desktop, mobile] = await Promise.all([make(1800), make(900)]);
-    bitmap.close?.();
-    return { image: await read(desktop || file), mobileImage: await read(mobile || file) };
-  } catch (_) {
-    bitmap.close?.();
-    const source = await read(file);
-    return { image: source, mobileImage: source };
-  }
-}
-async function picture(d, old, kind = "menu", oldMobile = "") {
-  if (kind === "news") {
-    if (d.file?.size) return responsiveNewsImages(d.file);
-    return { image: d.remove ? "" : d.url || old || "", mobileImage: oldMobile || "" };
-  }
-  if (d.file?.size) return optimizedImageData(d.file);
-  return d.remove ? "" : d.url || old || "";
+async function picture(d, old) {
+  if (d.file?.size) return imageData(d.file);
+  return d.remove ? "" : d.url.trim() || old || "";
 }
 actions.dish = (id) => {
   if (!state.categories.length) return toast("Сначала создайте категорию.");
@@ -1406,10 +1344,10 @@ actions.news = (id) => {
       photo(x.image, "news") +
       checkbox("published", "Опубликовать на сайте", x.published ?? Boolean(id)),
     async (d) => {
-      const images = await picture(d, x.image, "news", x.mobileImage);
+      const image = await picture(d, x.image);
       return mutate(
         "news",
-        { id, title: d.title, body: d.body, image: images.image, mobileImage: images.mobileImage, published: !!d.published },
+        { id, title: d.title, body: d.body, image, published: !!d.published },
         state.revision
       );
     }
@@ -1881,6 +1819,24 @@ function refreshSettingsPreview() {
     }
   }
 }
+function modeButton(paused) {
+  const title = paused ? "Возобновить работу сайта" : "Приостановить работу сайта";
+  const hint = paused ? "Посетители видят сообщение о разработке и кнопку заказа через UDS."
+    : "При паузе посетители смогут заказать через UDS. Админка останется доступна.";
+  return stack(btn("toggleSite", title, "", "", paused ? "primary" : "danger"), '<small>' + hint + '</small>');
+}
+actions.toggleSite = async () => {
+  const paused = !state.sitePaused;
+  if (!confirm(paused ? "Приостановить работу сайта? Заказы и бронирования на сайте станут недоступны."
+    : "Открыть сайт для посетителей?")) return;
+  const current = state;
+  const result = await api("admin/settings", { sitePaused: paused }, current.revision);
+  if (current !== state) return;
+  state.sitePaused = result.sitePaused;
+  state.revision = result.revision;
+  $("#siteMode").innerHTML = modeButton(state.sitePaused);
+  toast(paused ? "Работа сайта приостановлена" : "Сайт открыт");
+};
 function settings() {
   const i = state.integrations;
   const c = state.content || {};
@@ -1889,7 +1845,7 @@ function settings() {
       ? "Рекомендуемый размер 1200×800 px · соотношение 3:2. Изображение заполняет первый экран, края могут слегка обрезаться."
       : "Рекомендуемый размер 1200×750 px · соотношение 8:5. Изображение заполняет блок бонусной программы, края могут слегка обрезаться.";
     return stack(
-      thumb(value) + input(key + "Url", title + " · ссылка", value, "text", 'maxlength="2048"'),
+      thumb(value) + input(key + "Url", title + " · ссылка", value?.startsWith("data:") ? "" : value, "text", 'placeholder="https://…"'),
       `<label>${title} · загрузить до 4 МБ<input type="file" name="${key}File" accept="image/png,image/jpeg,image/webp,image/gif"></label>`,
       `<small class="image-guidance">${guidance}</small>`
     );
@@ -1898,6 +1854,7 @@ function settings() {
     card(
       `<form class="settings-editor-form">` + stack(
         "<h2>Главная страница сайта</h2>",
+        '<div id="siteMode">' + modeButton(state.sitePaused) + '</div>',
         area("notice", "Объявление над содержимым сайта", state.notice, 300),
         checkButton("notice"),
         checkbox("acceptOrders", "Принимать заказы", state.acceptOrders),
@@ -1945,7 +1902,7 @@ function settings() {
 async function readCmsImage(form, key, old) {
   const file = form.elements[key + "File"]?.files?.[0];
   if (!file) return form.elements[key + "Url"]?.value || old || "";
-  return optimizedImageData(file);
+  return imageData(file);
 }
 actions.settings = async () => {
   const form = content.querySelector(".settings-editor-form");
