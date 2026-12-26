@@ -313,6 +313,30 @@ module.exports = async function catalog({
     return { normalized, subtotal, total, eligible, deliveryFee, payable, redeemedPoints, redemptionPercent,
       discount, cashback };
   }
+  // Только для карточки заказа. В сам заказ не копируем файлы фотографий.
+  function orderLines(order) {
+    const lines = Array.isArray(order.items) && order.items.length ? order.items :
+      String(order.itemsLabel || "").split(/(?<=×\s*\d+),\s*/).filter(Boolean);
+    return lines.map(item => {
+      const label = typeof item === "string" ? item : item.name + " × " + item.qty;
+      const name = label.replace(/\s*×\s*\d+\s*$/, "").trim();
+      let dish;
+      if (item.id != null) {
+        dish = menu.find(p => String(p.id) === String(item.id));
+      } else {
+        // У старых записей мог сохраниться только текст, включая добавки.
+        const exact = menu.filter(p => p.name === name);
+        const matches = exact.length ? exact : menu.filter(p => name.startsWith(p.name + " + "));
+        if (matches.length === 1) dish = matches[0];
+      }
+      const published = dish && view.find(p => p.id === dish.id);
+      return {
+        label,
+        image: published?.mobileImg || published?.img || dish?.img || null,
+        amount: Number.isFinite(item.price) && Number.isInteger(item.qty) ? item.price * item.qty : null,
+      };
+    });
+  }
   function publicReviews() {
     return reviews.filter((item) => item.published !== false).map(({ id, name, rating, body, image, createdAt }) => ({ id, name, rating, body, image: image || null, createdAt }));
   }
@@ -344,6 +368,7 @@ module.exports = async function catalog({
     handle,
     preparePicture,
     quote,
+    orderLines,
     serveImage: publishedImages.serve,
     publicMenu: () => view,
     publicNews: () => feed,

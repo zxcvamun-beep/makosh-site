@@ -1176,8 +1176,14 @@ summary {
 .admin-order-layout main, .admin-order-layout aside { display:grid; gap:16px; }
 .admin-order-card, .admin-order-side-card { padding:18px; border:1px solid var(--line); border-radius:14px; background:#fff; }
 .admin-order-card h3, .admin-order-side-card h3 { margin:0 0 14px; font-size:18px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
-.admin-order-item-row { display:grid; grid-template-columns:30px minmax(0,1fr) auto; gap:10px; align-items:center; padding:13px 0; border-top:1px solid var(--line); }
-.admin-order-item-qty { display:grid; place-items:center; width:24px; height:24px; border-radius:50%; color:var(--green); background:#e0eee4; font-weight:700; }
+.admin-order-item-row { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center; padding:13px 0; border-top:1px solid var(--line); }
+.admin-order-item-row > span:nth-child(2) { overflow-wrap:anywhere; }
+.admin-order-item-photo { position:relative; display:grid; place-items:center; width:56px; aspect-ratio:1; border-radius:10px; overflow:hidden; background:var(--tint); color:var(--green); }
+.admin-order-item-photo img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; background:#fff; }
+@media (max-width:520px) {
+  .admin-order-item-photo { width:46px; }
+  .admin-order-item-row { gap:9px; }
+}
 .admin-order-payment { display:grid; gap:8px; }
 .admin-order-total-row { padding:5px 0; }
 .admin-order-total-row.final { margin-top:7px; padding-top:13px; border-top:1px solid var(--line); font-size:21px; }

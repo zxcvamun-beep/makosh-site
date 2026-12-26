@@ -1716,6 +1716,7 @@ async function route(req, res, pathname) {
       pointsEarned: order.pointsEarned || 0,
       status: normalizeOrderStatus(order.status),
       items: order.itemsLabel || "Состав заказа не указан",
+      lines: catalog.orderLines(order),
       ...orderOptions(order),
       comment: order.comment || "",
       internalNote: order.internalNote || "",

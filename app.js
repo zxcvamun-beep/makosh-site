@@ -1653,6 +1653,10 @@ function userProfile() {
 }
 
 
+content.addEventListener("error", event => {
+  if (event.target.matches?.(".admin-order-item-photo img")) event.target.remove();
+}, true);
+
 function adminOrderPage() {
   const o = state.order || {};
   const id = String(o.id || orderId);
@@ -1660,8 +1664,16 @@ function adminOrderPage() {
   const total = Number(o.total) || 0;
   const redeemed = Number(o.redeemedPoints) || 0;
   const earned = Number(o.pointsEarned) || 0;
-  const items = String(o.items || "Состав заказа не указан").split(/,\s*/).filter(Boolean);
-  const itemRows = items.map((item) => `<div class="admin-order-item-row"><span class="admin-order-item-qty">1</span><span>${esc(item)}</span><b>${esc(rub(total || amount))}</b></div>`).join("");
+  const items = o.lines || [{ label: o.items || "Состав заказа не указан" }];
+  const itemRows = items.map(item => {
+    const source = img(item.image);
+    const photo = source ? '<img src="' + source + '" alt="" width="56" height="56">' : "";
+    const price = item.amount ?? (items.length === 1 ? total || amount : null);
+    return `<div class="admin-order-item-row">
+      <span class="admin-order-item-photo" aria-hidden="true">${icon("UtensilsCrossed")}${photo}</span>
+      <span>${esc(item.label)}</span><b>${price == null ? "" : esc(rub(price))}</b>
+    </div>`;
+  }).join("");
   const status = statuses[o.status] || o.status || "Новый";
   const canCancel = !["completed", "cancelled", "returned"].includes(o.status);
   const acceptLabel = o.status === "new" ? "Принять заказ" : o.status === "in_progress" ? "Передать в доставку" : o.status === "delivering" ? "Завершить заказ" : "Заказ завершён";
