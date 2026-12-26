@@ -133,7 +133,7 @@ function orderBoard(data, view, limit, esc, panel, archive) {
   }).join("");
   return `<div class="ob">
     <div class="ob-head"><div class="ob-tabs" role="group" aria-label="Группы заказов">${tabs}</div>
-    ${archive ? "" : '<a href="#adminOrders">Все заказы →</a>'}</div>
+    ${archive ? "" : '<a href="#adminOperations">Все заказы →</a>'}</div>
     <div class="ob-alert" role="alert" hidden></div>
     <div class="ob-grid ob-${view}">${columns}</div>
   </div>`;
@@ -888,10 +888,12 @@ async function load(silent = false) {
     else if (page === "adminOrder") next = { order: await get("orders/" + encodeURIComponent(orderId)) };
     else if (endpoints[page]) {
       const route = page === "adminOrders"
-        ? endpoints[page] + "?period=all"
-        : ["adminStatistics", "adminOperations"].includes(page)
-          ? endpoints[page] + "?period=" + encodeURIComponent(period)
-          : endpoints[page];
+        ? endpoints[page] + "?board=" + encodeURIComponent(boardView) + "&limit=" + boardLimit + "&period=all"
+        : page === "adminOperations"
+          ? endpoints[page] + "?period=all"
+          : page === "adminStatistics"
+            ? endpoints[page] + "?period=" + encodeURIComponent(period)
+            : endpoints[page];
       const response = await get(route);
       next = ["adminOrders", "adminOperations"].includes(page)
         ? { orders: normalizeOrderData(response) }
@@ -1656,7 +1658,7 @@ function orders() {
   const clients = new Set(data.orders.map((order) => order.userId || order.userEmail).filter(Boolean)).size;
   const overview = [[ordersTab === "work" ? "Заказы для работы" : "История заказов", ordersTab === "work" ? boardTotal(data.counts, "active") : data.orders.filter((order) => !["new", "in_progress", "delivering"].includes(order.status)).length, "ShoppingBag"], ["Оборот", rub(data.site?.turnover || 0), "Banknote"], ["Клиенты", clients, "Users"]];
   const tabsMarkup = `<div class="orders-page-tabs" role="tablist"><button type="button" data-action="orderTab" data-id="work" class="${ordersTab === "work" ? "selected" : ""}">Для работы <span>${boardTotal(data.counts, "active")}</span></button><button type="button" data-action="orderTab" data-id="archive" class="${ordersTab === "archive" ? "selected" : ""}">Заказы <span>${data.orders.filter((order) => !["new", "in_progress", "delivering"].includes(order.status)).length}</span></button><button type="button" data-action="orderSettings" class="order-settings-button">Настройки</button></div>`;
-  if (ordersTab === "work") return stack(tabsMarkup, '<div class="ob-summary">' + stats(overview) + "</div>", orderBoard(data, "active", boardLimit, esc, true, false));
+  if (ordersTab === "work") return stack(tabsMarkup, '<div class="ob-summary">' + stats(overview) + "</div>", orderBoard(data, boardView, boardLimit, esc, true, false));
   const historyOrders = data.orders.filter((order) => !["new", "in_progress", "delivering"].includes(order.status));
   return stack(tabsMarkup, '<div class="ob-summary">' + stats(overview) + "</div>", orderTable({ orders: historyOrders }, "История заказов"));
 }
