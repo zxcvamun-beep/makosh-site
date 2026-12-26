@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Макошь · Управление кафе</title>
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="icon" href="data:," />
+    <script defer src="./config.js"></script>
+    <script defer src="./app.js"></script>
+  </head>
+  <body>
+    <div id="login">
+      <section class="signin">
+        <div class="cover">
+          <div class="brand"></div>
+          <div class="motto">Кафе<br />в Зернограде</div>
+          <div class="photo"><img alt="" /></div>
+        </div>
+        <form id="auth">
+          <small>МАКОШЬ &nbsp; / &nbsp; УПРАВЛЕНИЕ КАФЕ</small>
+          <h1>Вход в панель</h1>
+          <label>Электронная почта или телефон<input name="login" required autocomplete="username" /></label>
+          <label
+            >Пароль<input type="password" name="password" required autocomplete="current-password"
+          /></label>
+          <button type="submit" class="primary">Войти</button>
+          <button type="button" id="adminForgotToggle" class="plain" style="margin-top:12px">Забыли пароль?</button>
+          <div role="alert" id="authError"></div>
+        </form>
+        <section id="adminRecovery" hidden style="padding:18px 0 0">
+          <h2 style="font-size:20px">Восстановление доступа</h2>
+          <p>Код будет отправлен на noreplymakosh@gmail.com. Он действует 10 минут.</p>
+          <button type="button" class="primary" id="adminSendCode">Отправить код</button>
+          <form id="adminResetForm" hidden style="margin-top:14px">
+            <label>Код из письма<input id="adminResetCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required /></label>
+            <label>Новый пароль<input id="adminResetPassword" type="password" minlength="12" maxlength="200" autocomplete="new-password" required /></label>
+            <button type="submit" class="primary">Изменить пароль</button>
+          </form>
+          <p id="adminRecoveryStatus" role="status" aria-live="polite"></p>
+          <button type="button" id="adminRecoveryBack" class="plain">Вернуться ко входу</button>
+        </section>
+      </section>
+    </div>
+    <div id="shell" hidden>
+      <aside>
+        <div class="brand"></div>
+        <nav></nav>
+      </aside>
+      <button id="veil" aria-label="Закрыть меню"></button>
+      <main>
+        <header>
+          <button class="plain mobile" id="hamb" aria-label="Меню"></button
+          ><a class="site" target="_blank" rel="noopener"></a>
+          <div class="push"></div>
+          <div id="identity"></div>
+          <button class="plain" id="exit" title="Выйти" aria-label="Выйти"></button>
+        </header>
+        <section class="workspace">
+          <div class="row heading">
+            <h1></h1>
+            <div class="push"></div>
+            <span id="sync"></span><button id="reload" title="Обновить" aria-label="Обновить"></button>
+          </div>
+          <div id="content"></div>
+        </section>
+      </main>
+    </div>
+    <dialog></dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

@@ -1,7 +1,7 @@
 PORT=3000
 SITE_ORIGIN=http://localhost:3000
 ADMIN_ORIGIN=http://localhost:3001
-ADMIN_EMAIL=admin@makosh.ru
+ADMIN_EMAIL=noreplymakosh@gmail.com
 ADMIN_PASSWORD=
 ADMIN_NAME=Администратор
 DATA_DIR=./data

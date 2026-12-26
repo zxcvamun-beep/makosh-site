@@ -39,6 +39,15 @@ module.exports = function mail({ state, readUsers, readOrders, send, origin }) {
       text: `Подтвердите регистрацию в кафе «Макошь»: ${origin}/api/verify-email?token=${verificationToken}`,
     });
   }
+  async function sendAdminPasswordResetCode(user, code) {
+    if (!user?.email) return null;
+    return sendEmail({
+      to: [user.email],
+      subject: "Макошь · код восстановления доступа администратора",
+      html: emailLayout("Код восстановления доступа", `Здравствуйте, ${user.name || "администратор"}`, `<p style="margin:0;color:#59635a;font-size:16px;line-height:1.65">Введите этот код на странице входа в админ-панель. Код действует 10 минут.</p><div style="margin:24px 0;padding:18px;text-align:center;border-radius:12px;background:#f4efe7;color:#173d2e;font:700 34px/1.2 Arial,sans-serif;letter-spacing:8px">${escapeHtml(code)}</div>`, null),
+      text: `Код восстановления доступа к админ-панели Макошь: ${code}. Код действует 10 минут. Если вы не запрашивали его, проигнорируйте письмо.`,
+    });
+  }
   async function sendPasswordReset(user, resetToken) {
     if (!user?.email) return null;
     return sendEmail({
@@ -391,6 +400,7 @@ module.exports = function mail({ state, readUsers, readOrders, send, origin }) {
     link: serialized(link),
     sendRegistrationConfirmation,
     sendPasswordReset,
+    sendAdminPasswordResetCode,
     sendEmail,
     enabled,
   };

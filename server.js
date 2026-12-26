@@ -40,12 +40,7 @@ async function servePanel(req, res, url, apiOrigin) {
   } else {
     const name = file.slice(1);
     // Поддерживаем и прежнее расположение исходников в admin/.
-    // Корневой index.html — публичная страница кафе, а не интерфейс админки.
-    // Для /admin/ используем только выделенную разметку панели или встроенный fallback.
-    const candidates = file === "/index.html"
-      ? ["admin-index.html", path.join("admin", "index.html")]
-      : ["admin-" + name, path.join("admin", name), name];
-    for (const candidate of candidates) {
+    for (const candidate of ["admin-" + name, path.join("admin", name), name]) {
       try {
         content = await fs.promises.readFile(path.join(__dirname, candidate));
         break;
@@ -201,7 +196,7 @@ const sessionsFile = path.join(dataDir, "sessions.json");
 
 const menuSeedFile = path.join(root, "menu_seed.json");
 
-const ADMIN_EMAIL = email(process.env.ADMIN_EMAIL || "admin@makosh.ru");
+const ADMIN_EMAIL = email(process.env.ADMIN_EMAIL || "noreplymakosh@gmail.com");
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const ADMIN_NAME = process.env.ADMIN_NAME || "Администратор";
 
@@ -748,12 +743,20 @@ async function initialize() {
     throw Error("Укажите ADMIN_PASSWORD длиной от 12 до 200 символов");
   const users = readUsers().slice();
   let admin = users.find((u) => u.email?.toLowerCase() === ADMIN_EMAIL);
-  if (!admin && users.some((u) => u.role === "admin"))
-    throw Error(
-      "Укажите ADMIN_EMAIL существующего администратора. Создание второго владельца при старте запрещено."
-    );
+  if (!admin) {
+    const existingAdmins = users.filter((u) => u.role === "admin");
+    const collision = users.find((u) => u.email?.toLowerCase() === ADMIN_EMAIL && u.role !== "admin");
+    if (collision) throw Error("ADMIN_EMAIL уже принадлежит другой учётной записи");
+    if (existingAdmins.length === 1) {
+      admin = existingAdmins[0];
+      admin.email = ADMIN_EMAIL;
+      await writeUsers(users);
+    } else if (existingAdmins.length > 1) {
+      throw Error("Найдено несколько администраторов. Укажите ADMIN_EMAIL существующего владельца.");
+    }
+  }
   if (admin && admin.role !== "admin") throw Error("ADMIN_EMAIL уже принадлежит другой учётной записи");
-  if (!admin || !(await verifyPassword(ADMIN_PASSWORD, admin))) {
+  if (!admin || !admin.passwordHash || !admin.salt) {
     const { salt, hash } = await hashPassword(ADMIN_PASSWORD);
     if (!admin) {
       admin = {
@@ -839,7 +842,7 @@ const server = http.createServer(async (req, res) => {
         return await localAI.handle(req, res, pathname, send, readBody);
       if (["/api/subscription/confirm", "/api/subscription/unsubscribe"].includes(pathname))
         return await mail.link(req, res, url, pathname.endsWith("/confirm"));
-      if (["/api/login", "/api/register", "/api/password/forgot", "/api/password/reset"].includes(pathname)) {
+      if (["/api/login", "/api/register", "/api/password/forgot", "/api/password/reset", "/api/admin/password/forgot", "/api/admin/password/reset"].includes(pathname)) {
         const ip =
           process.env.TRUST_PROXY === "1" ? req.headers["x-forwarded-for"]?.split(",").pop().trim() : null;
         limit("auth:" + (ip || req.socket.remoteAddress), 30);
@@ -1082,6 +1085,46 @@ async function route(req, res, pathname) {
     delete user.emailVerificationExpiresAt;
     await writeUsers(users);
     return page(200, "E-mail подтверждён", "Регистрация завершена. Теперь можно войти в аккаунт.");
+  }
+  if (req.method === "POST" && pathname === "/api/admin/password/forgot") {
+    const admin = readUsers().find((item) => item.role === "admin" && String(item.email || "").toLowerCase() === ADMIN_EMAIL);
+    const resets = state.read("adminPasswordResets").filter((item) => Date.parse(item.expiresAt || 0) > Date.now());
+    const previous = resets.find((item) => item.userId === admin?.id);
+    if (previous && Date.now() - Date.parse(previous.createdAt || 0) < 60000)
+      return send(res, 429, { error: "Код уже отправлялся. Повторите запрос через минуту." });
+    if (admin) {
+      const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+      const next = resets.filter((item) => item.userId !== admin.id);
+      next.push({ userId: admin.id, codeHash: hashToken(admin.id + ":" + code), attempts: 0, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 10 * 60000).toISOString() });
+      await state.write("adminPasswordResets", next);
+      try { await mail.sendAdminPasswordResetCode(admin, code); }
+      catch (error) { console.error("Не удалось отправить код восстановления администратора:", error.message); return send(res, 503, { error: "Не удалось отправить письмо. Проверьте настройки почты на сервере." }); }
+    }
+    return send(res, 202, { message: "Если адрес администратора настроен, код восстановления отправлен." });
+  }
+  if (req.method === "POST" && pathname === "/api/admin/password/reset") {
+    const body = req.body || {};
+    const code = String(body.code || "").trim();
+    const password = String(body.password || "");
+    if (!/^\d{6}$/.test(code)) return send(res, 400, { error: "Введите шестизначный код из письма." });
+    if (password.length < 12 || password.length > 200) return send(res, 400, { error: "Новый пароль должен содержать от 12 до 200 символов." });
+    const users = readUsers().slice();
+    const admin = users.find((item) => item.role === "admin" && String(item.email || "").toLowerCase() === ADMIN_EMAIL);
+    const resets = state.read("adminPasswordResets");
+    const reset = resets.find((item) => item.userId === admin?.id && Date.parse(item.expiresAt || 0) > Date.now());
+    if (!admin || !reset || reset.attempts >= 5) return send(res, 400, { error: "Код недействителен или устарел. Запросите новый." });
+    if (reset.codeHash !== hashToken(admin.id + ":" + code)) {
+      reset.attempts += 1;
+      await state.write("adminPasswordResets", resets);
+      return send(res, 400, { error: "Неверный код." });
+    }
+    const credentials = await hashPassword(password);
+    Object.assign(admin, credentials);
+    await writeUsers(users);
+    await state.write("adminPasswordResets", resets.filter((item) => item.userId !== admin.id));
+    const sessions = Object.fromEntries(Object.entries(readSessions()).filter(([, session]) => session.userId !== admin.id));
+    await writeSessions(sessions);
+    return send(res, 200, { ok: true, message: "Пароль администратора изменён. Войдите с новым паролем." });
   }
   if (req.method === "POST" && pathname === "/api/password/forgot") {
     const body = req.body || {};
