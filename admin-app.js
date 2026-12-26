@@ -435,12 +435,16 @@ function createOrderBell(read, message, refresh) {
   const soundKey = "makosh:order-sound:v1";
   const customKey = "makosh:order-custom-audio:v1";
   const customNameKey = "makosh:order-custom-audio-name:v1";
-  let context, buffer, source, customAudio, muted = false, sound = "classic", customData = "", customName = "";
-  let previous, previousLatest, timer, ringTimer, generation = 0;
-  let active = false, offline = false, ringingId = null;
+  // Новый файл хранится в IndexedDB. Ранее загруженные data: читаем из localStorage.
+  const versionKey = "makosh:order-custom-version";
+  const presets = ["classic", "chime", "alert"];
+  let context, source, customBuffer, customName = "", selected = "", muted = false;
+  let previous, previousLatest, timer, ringTimer, generation = 0, loading = 0;
+  let active = false, offline = false, ringingId = null, defaultSound = "classic";
+  const toneBuffers = new Map();
   const controls = document.createElement("div");
   controls.className = "order-bell";
-  controls.innerHTML = `<button type="button" class="bell-switch" aria-haspopup="dialog"></button><button type="button" class="bell-test">Проверить</button><div class="order-sound-popover" hidden role="dialog" aria-label="Настройка звука"><div class="order-sound-popover-head"><strong>Звук новых заказов</strong><button type="button" class="order-sound-close" aria-label="Закрыть">×</button></div><label class="order-sound-enabled"><input type="checkbox" class="order-sound-enabled-input">Звук включён</label><label>Готовый звук<select class="order-sound-select"><option value="classic">Классический</option><option value="chime">Колокольчик</option><option value="alert">Тревожный сигнал</option><option value="custom">Мой звук</option></select></label><label class="order-sound-file-label">Добавить свой звук<input type="file" class="order-sound-file" accept="audio/*"><small class="order-sound-file-name"></small></label><div class="order-sound-popover-actions"><button type="button" class="order-sound-preview">Прослушать</button><button type="button" class="order-sound-remove" hidden>Удалить мой звук</button></div></div>`;
+  controls.innerHTML = `<button type="button" class="bell-switch" aria-haspopup="dialog"></button><button type="button" class="bell-test">Проверить</button><div class="order-sound-popover" hidden role="dialog" aria-label="Настройка звука"><div class="order-sound-popover-head"><strong>Звук новых заказов</strong><button type="button" class="order-sound-close" aria-label="Закрыть">×</button></div><label class="order-sound-enabled"><input type="checkbox" class="order-sound-enabled-input">Звук включён</label><label>Сигнал<select class="order-sound-select"><option value="classic">Классический</option><option value="chime">Колокольчик</option><option value="alert">Тревожный сигнал</option><option value="custom">Мой звук</option></select></label><label class="order-sound-file-label">Добавить свой звук<input type="file" class="order-sound-file" accept="audio/*"><small class="order-sound-file-name"></small></label><div class="order-sound-popover-actions"><button type="button" class="order-sound-preview">Прослушать</button><button type="button" class="order-sound-remove" hidden>Удалить мой звук</button></div></div>`;
   const toggle = controls.querySelector(".bell-switch");
   const test = controls.querySelector(".bell-test");
   const popover = controls.querySelector(".order-sound-popover");
@@ -451,60 +455,90 @@ function createOrderBell(read, message, refresh) {
   const fileName = controls.querySelector(".order-sound-file-name");
   const previewButton = controls.querySelector(".order-sound-preview");
   const removeButton = controls.querySelector(".order-sound-remove");
-  function setting() {
-    try {
-      muted = localStorage.getItem(key) === "off";
-      const storedSound = localStorage.getItem(soundKey);
-      customData = localStorage.getItem(customKey) || "";
-      customName = localStorage.getItem(customNameKey) || "";
-      sound = storedSound === "custom" && customData ? "custom" : ["classic", "chime", "alert"].includes(storedSound) ? storedSound : customData ? "custom" : "classic";
-    } catch {}
-    if (soundSelect) soundSelect.value = sound;
-    if (enabledInput) enabledInput.checked = !muted;
-    if (fileName) fileName.textContent = customName || (customData ? "Мой загруженный звук" : "");
-    if (removeButton) removeButton.hidden = !customData;
+  function get(key) {
+    try { return localStorage.getItem(key) || ""; } catch { return ""; }
   }
-  setting();
+  function put(key, value) {
+    try {
+      if (value == null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+      return true;
+    } catch { return false; }
+  }
+  function audioStore(file) {
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open("makosh-order-sound", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("sounds");
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        try {
+          const transaction = db.transaction("sounds", file === undefined ? "readonly" : "readwrite");
+          const store = transaction.objectStore("sounds");
+          const request = file === undefined ? store.get("custom")
+            : file === null ? store.delete("custom") : store.put(file, "custom");
+          transaction.oncomplete = () => resolve(request.result);
+          transaction.onabort = () => reject(transaction.error);
+        } catch (error) { reject(error); }
+        finally { db.close(); }
+      };
+    });
+  }
+  function current() {
+    if (selected === "custom" && customBuffer) return "custom";
+    return presets.includes(selected) ? selected : defaultSound;
+  }
   function draw() {
-    const ready = sound === "custom" ? Boolean(customData) : context?.state === "running";
-    toggle.textContent = offline ? "Нет связи" : muted ? "Звук выкл." : "Звук вкл.";
+    const ready = context?.state === "running";
+    toggle.textContent = offline ? "Нет связи" : muted ? "Звук выкл." : ready ? "Звук вкл." : "Включить звук";
     toggle.setAttribute("aria-pressed", String(!muted && ready));
     toggle.title = "Открыть настройку звука новых заказов";
     test.title = "Прослушать сигнал нового заказа";
+    soundSelect.value = current();
+    enabledInput.checked = !muted;
+    fileName.textContent = customName;
+    removeButton.hidden = !customName;
   }
   function prepare() {
-    if (sound === "custom") { draw(); return; }
     try {
       if (!context || context.state === "closed") {
         const Audio = window.AudioContext || window.webkitAudioContext;
         context = new Audio();
         context.onstatechange = draw;
-        const samples = makeOrderTone(context.sampleRate, sound);
-        buffer = context.createBuffer(1, samples.length, context.sampleRate);
-        buffer.copyToChannel(samples, 0);
+        toneBuffers.clear();
       }
       if (context.state !== "running") context.resume().then(draw, draw);
     } catch { context = null; }
     draw();
+    return context;
   }
-  function play() {
-    if (sound === "custom") {
-      if (!customData) return false;
-      try {
-        if (customAudio && !customAudio.paused && !customAudio.ended) return true;
-        customAudio = new Audio(customData);
-        customAudio.volume = .95;
-        customAudio.play().catch(() => {});
-        return true;
-      } catch { return false; }
-    }
-    if (!context || !buffer || context.state !== "running") return false;
+  function stopSource() {
+    if (!source) return;
+    source.stop();
+    source.disconnect();
+    source = null;
+  }
+  function play(preview = false) {
+    if (!context || context.state !== "running") return false;
     try {
-      source?.stop();
-      source = context.createBufferSource();
-      source.buffer = buffer;
-      source.connect(context.destination);
-      source.start();
+      const sound = current();
+      if (sound === "custom" && source && !preview) return true;
+      if (sound !== "custom" && !toneBuffers.has(sound)) {
+        const samples = makeOrderTone(context.sampleRate, sound);
+        const tone = context.createBuffer(1, samples.length, context.sampleRate);
+        tone.copyToChannel(samples, 0);
+        toneBuffers.set(sound, tone);
+      }
+      stopSource();
+      const node = context.createBufferSource();
+      node.buffer = sound === "custom" ? customBuffer : toneBuffers.get(sound);
+      node.connect(context.destination);
+      node.onended = () => {
+        node.disconnect();
+        if (source === node) source = null;
+      };
+      node.start();
+      source = node;
       return true;
     } catch { return false; }
   }
@@ -512,95 +546,171 @@ function createOrderBell(read, message, refresh) {
     ringingId = null;
     clearInterval(ringTimer);
     ringTimer = null;
-    source?.stop();
-    source = null;
-    if (customAudio) { customAudio.pause(); customAudio.currentTime = 0; }
+    stopSource();
   }
   function startRinging(id) {
     if (!id || muted || !active) return;
     ringingId = String(id);
     clearInterval(ringTimer);
     const ring = () => {
-      if (!active || muted || !ringingId || (sound !== "custom" && context?.state !== "running") || (sound === "custom" && !customData)) return;
-      play();
+      if (active && !muted && ringingId) play();
     };
     ring();
     ringTimer = setInterval(ring, 1600);
   }
-  function setSound(value, data = "", name = "") {
-    const next = String(value);
-    if (!["classic", "chime", "alert", "custom"].includes(next)) return;
-    if (next === "custom" && data) { customData = data; customName = name || "Мой звук"; }
-    if (next === "custom" && !customData) return;
-    sound = next;
-    try {
-      localStorage.setItem(soundKey, sound);
-      if (customData) localStorage.setItem(customKey, customData);
-      if (customName) localStorage.setItem(customNameKey, customName);
-    } catch {}
-    source?.stop();
-    customAudio?.pause();
-    context = null;
-    buffer = null;
-    setting();
-    if (active && !muted) prepare();
+  function selectSound(value) {
+    selected = value;
+    stopSource();
+    if (!put(soundKey, selected)) message("Выбранный звук будет действовать до закрытия страницы.");
     draw();
   }
-  function openMenu() { popover.hidden = false; setting(); }
+  function readPreferences() {
+    muted = get(key) === "off";
+    selected = get(soundKey);
+    if (muted) stopRinging();
+    else stopSource();
+    draw();
+  }
+  async function restore() {
+    const version = ++loading;
+    if (!context) return;
+    try {
+      const file = await audioStore().catch(() => null);
+      const old = !file && get(customKey);
+      if (!file && !old) {
+        if (loading === version) {
+          customBuffer = null;
+          customName = "";
+          draw();
+        }
+        return;
+      }
+      const bytes = file ? await file.arrayBuffer()
+        : Uint8Array.from(atob(old.slice(old.indexOf(",") + 1)), char => char.charCodeAt(0)).buffer;
+      const decoded = await context.decodeAudioData(bytes);
+      if (version !== loading) return;
+      customBuffer = decoded;
+      customName = file?.name || get(customNameKey) || "Мой звук";
+      if (!selected) selected = "custom";
+      draw();
+    } catch {
+      if (version !== loading) return;
+      customName = "";
+      customBuffer = null;
+      draw();
+      message("Не удалось открыть сохранённый звук. Выберите аудиофайл заново.");
+    }
+  }
+  function prime() {
+    readPreferences();
+    prepare();
+    restore();
+  }
+  async function preview() {
+    const ctx = prepare();
+    if (ctx && ctx.state !== "running") {
+      // Не оставляем интерфейс в ожидании, если браузер запретил автозапуск.
+      await Promise.race([ctx.resume().catch(() => {}), new Promise(done => setTimeout(done, 800))]);
+    }
+    if (active && !play(true)) message("Разрешите звук для сайта и нажмите «Прослушать».");
+  }
+  function openMenu() { popover.hidden = false; draw(); }
   function closeMenu() { popover.hidden = true; }
-  toggle.onclick = (event) => { event.stopPropagation(); popover.hidden ? openMenu() : closeMenu(); };
+  toggle.onclick = (event) => {
+    event.stopPropagation();
+    prepare();
+    popover.hidden ? openMenu() : closeMenu();
+  };
   closeButton.onclick = closeMenu;
   enabledInput.onchange = () => {
     muted = !enabledInput.checked;
-    try { localStorage.setItem(key, muted ? "off" : "on"); } catch {}
+    put(key, muted ? "off" : "on");
     if (muted) stopRinging();
     else prepare();
     draw();
   };
   soundSelect.onchange = () => {
-    if (soundSelect.value === "custom" && !customData) { soundSelect.value = sound; message("Сначала добавьте свой аудиофайл."); return; }
-    setSound(soundSelect.value);
+    if (soundSelect.value === "custom" && !customBuffer) {
+      draw();
+      message("Сначала добавьте свой аудиофайл.");
+      return;
+    }
+    selectSound(soundSelect.value);
   };
-  fileInput.onchange = () => {
+  function busy(value) {
+    fileInput.disabled = removeButton.disabled = soundSelect.disabled = value;
+    previewButton.disabled = test.disabled = value;
+  }
+  fileInput.onchange = async () => {
     const file = fileInput.files?.[0];
+    fileInput.value = "";
     if (!file) return;
-    if (!file.type.startsWith("audio/")) { message("Выберите аудиофайл."); return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        setSound("custom", String(reader.result), file.name);
-        message("Свой звук добавлен");
-      } catch { message("Не удалось сохранить аудиофайл в браузере."); }
-    };
-    reader.readAsDataURL(file);
+    const ctx = prepare();
+    if (!ctx) return message("Браузер не поддерживает воспроизведение звука.");
+    const version = ++loading;
+    busy(true);
+    fileName.textContent = "Проверяем аудиофайл…";
+    try {
+      const decoded = await ctx.decodeAudioData(await file.arrayBuffer());
+      if (version !== loading || !active) return;
+      if (!decoded.length) throw Error();
+      const saved = await audioStore(file).then(() => true, () => false);
+      if (version !== loading || !active) return;
+      customBuffer = decoded;
+      customName = file.name;
+      if (saved) {
+        put(customKey, null);
+        put(customNameKey, null);
+        selectSound("custom");
+        put(versionKey, String(Date.now()));
+      } else {
+        selected = "custom";
+        stopSource();
+      }
+      if (!saved) message("Файл не сохранился в браузере. Звук доступен до перезагрузки.");
+      else message(muted ? "Свой звук добавлен. Уведомления выключены." : "Свой звук добавлен");
+      await preview();
+    } catch {
+      message("Не удалось прочитать звук. Попробуйте файл MP3 или WAV.");
+    } finally {
+      busy(false);
+      draw();
+    }
   };
-  previewButton.onclick = () => {
-    prepare();
-    setTimeout(() => { if (!play()) message("Разрешите звук для сайта в браузере."); }, 100);
+  previewButton.onclick = test.onclick = preview;
+  removeButton.onclick = async () => {
+    ++loading;
+    stopSource();
+    busy(true);
+    try {
+      await audioStore(null);
+      put(customKey, null);
+      put(customNameKey, null);
+      customBuffer = null;
+      customName = "";
+      selectSound("classic");
+      put(versionKey, String(Date.now()));
+      message("Свой звук удалён");
+    } catch { message("Не удалось удалить файл из хранилища браузера."); }
+    finally { busy(false); draw(); }
   };
-  removeButton.onclick = () => {
-    customData = ""; customName = "";
-    try { localStorage.removeItem(customKey); localStorage.removeItem(customNameKey); } catch {}
-    setSound("classic");
-    setting();
-    message("Свой звук удалён");
-  };
-  test.onclick = () => { prepare(); setTimeout(() => { if (!play()) message("Разрешите звук для сайта в браузере."); }, 100); };
   function unlock(e) {
-    if (active && !muted && sound !== "custom" && context?.state !== "running" && !controls.contains(e.target)) prepare();
-    if (!controls.contains(e.target)) closeMenu();
+    if (active && !muted && context?.state !== "running") prepare();
+    if (!controls.contains(e.target) || e.key === "Escape") closeMenu();
   }
   window.addEventListener("pointerdown", unlock);
-  window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); if (active && !muted && sound !== "custom" && context?.state !== "running") prepare(); });
-  window.addEventListener("storage", (e) => { if ([key, soundKey, customKey, customNameKey].includes(e.key)) { setting(); draw(); } });
+  window.addEventListener("keydown", unlock);
+  window.addEventListener("storage", (e) => {
+    if (!active) return;
+    if ([key, soundKey].includes(e.key)) readPreferences();
+    if ([customKey, versionKey].includes(e.key)) restore();
+  });
   function acknowledge(id) { if (!id || !ringingId || String(id) === String(ringingId)) stopRinging(); }
   async function check(version) {
     if (!active || version !== generation) return;
     try {
       const { total, latest, orderSound } = await read();
-      let localSound = "";
-      try { localSound = localStorage.getItem(soundKey) || ""; } catch {}
-      if (!localSound && orderSound && orderSound !== sound && orderSound !== "custom") setSound(orderSound);
+      if (presets.includes(orderSound)) defaultSound = orderSound;
       if (!active || version !== generation) return;
       if (!Number.isSafeInteger(total) || total < 0) throw Error();
       const delta = previous == null ? 0 : total - previous;
@@ -609,16 +719,16 @@ function createOrderBell(read, message, refresh) {
       if (delta > 0 || latestChanged) {
         const label = delta === 1 ? "Новый заказ № " + String(latest).slice(0, 8) : "Новых заказов — " + delta;
         if (latest != null) startRinging(latest);
-        message(label + (!muted && sound !== "custom" && context?.state !== "running" ? " · Нажмите «Звук вкл.»" : ""));
+        message(label + (!muted && context?.state !== "running" ? " · Нажмите «Звук вкл.»" : ""));
         refresh();
       }
     } catch { if (!active || version !== generation) return; offline = true; }
     draw();
     timer = setTimeout(() => check(version), offline ? 8000 : 3000);
   }
-  function stop() { generation++; active = false; previous = undefined; previousLatest = undefined; clearTimeout(timer); stopRinging(); closeMenu(); controls.remove(); }
+  function stop() { generation++; loading++; active = false; previous = undefined; previousLatest = undefined; clearTimeout(timer); stopRinging(); closeMenu(); controls.remove(); }
   function start(container) { container.append(controls); if (active) return; active = true; offline = false; draw(); check(++generation); }
-  return { start, stop, prime: prepare, acknowledge, setSound };
+  return { start, stop, prime, acknowledge };
 }
 
 
@@ -2041,7 +2151,6 @@ actions.settings = async () => {
     },
     state.revision
   );
-  orderBell.setSound(orderSound);
 };
 function employees() {
   const security = page === "adminSecurity";
