@@ -144,8 +144,9 @@ async function initMessagingDb() {
     `CREATE INDEX IF NOT EXISTS makosh_notifications_user_idx ON makosh_notifications(user_id, created_at DESC)`
   );
   await db.query(
-    `CREATE TABLE IF NOT EXISTS makosh_messages (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_role TEXT NOT NULL, body TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), read_at TIMESTAMPTZ)`
+    `CREATE TABLE IF NOT EXISTS makosh_messages (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, sender_id TEXT NOT NULL, sender_role TEXT NOT NULL, body TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), delivered_at TIMESTAMPTZ, read_at TIMESTAMPTZ)`
   );
+  await db.query("ALTER TABLE makosh_messages ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ");
   await db.query(
     `CREATE INDEX IF NOT EXISTS makosh_messages_thread_idx ON makosh_messages(user_id, created_at ASC)`
   );
@@ -758,6 +759,8 @@ async function initialize() {
         points: 0,
         banned: false,
         createdAt: new Date().toISOString(),
+        deliveredAt: null,
+        readAt: null,
       };
       users.push(admin);
     }
@@ -1178,6 +1181,8 @@ async function route(req, res, pathname) {
           role: "user",
           banned: false,
           createdAt: new Date().toISOString(),
+        deliveredAt: null,
+        readAt: null,
         };
         users.push(user);
         await writeUsers(users);
@@ -1292,9 +1297,10 @@ async function route(req, res, pathname) {
     const target = readUsers().find((u) => u.id === targetUserId);
     if (!target || !customer(target)) return send(res, 404, { error: "Покупатель не найден." });
     const result = await db.query(
-      'SELECT id,user_id AS "userId",sender_id AS "senderId",sender_role AS "senderRole",body,created_at AS "createdAt" FROM makosh_messages WHERE user_id=$1 ORDER BY created_at ASC',
+      'SELECT id,user_id AS "userId",sender_id AS "senderId",sender_role AS "senderRole",body,created_at AS "createdAt",delivered_at AS "deliveredAt",read_at AS "readAt" FROM makosh_messages WHERE user_id=$1 ORDER BY created_at ASC',
       [targetUserId]
     );
+    await db.query("UPDATE makosh_messages SET delivered_at=COALESCE(delivered_at,NOW()) WHERE user_id=$1 AND sender_role<>$2", [targetUserId, operator(sess.user) ? "admin" : "user"]);
     await db.query(
       "UPDATE makosh_messages SET read_at=NOW() WHERE user_id=$1 AND sender_role<>$2 AND read_at IS NULL",
       [targetUserId, operator(sess.user) ? "admin" : "user"]
@@ -1336,10 +1342,17 @@ async function route(req, res, pathname) {
     if (!target || !customer(target)) return send(res, 404, { error: "Покупатель не найден." });
     if (!message) return send(res, 400, { error: "Введите сообщение." });
     const id = crypto.randomUUID();
+    const senderRole = operator(sess.user) ? "admin" : "user";
     await db.query(
       "INSERT INTO makosh_messages(id,user_id,sender_id,sender_role,body) VALUES($1,$2,$3,$4,$5)",
-      [id, userId, sess.user.id, operator(sess.user) ? "admin" : "user", message]
+      [id, userId, sess.user.id, senderRole, message]
     );
+    if (senderRole === "admin") {
+      await db.query(
+        "INSERT INTO makosh_notifications(id,user_id,news_id,title,body) VALUES($1,$2,$3,$4,$5)",
+        [crypto.randomUUID(), userId, "support:" + id, "Новое сообщение от техподдержки", message]
+      );
+    }
     return send(res, 201, {
       item: {
         id,
@@ -1348,6 +1361,8 @@ async function route(req, res, pathname) {
         senderRole: sess.user.role,
         body: message,
         createdAt: new Date().toISOString(),
+        deliveredAt: null,
+        readAt: null,
       },
     });
   }
@@ -1455,6 +1470,8 @@ async function route(req, res, pathname) {
       (target.pointsHistory ??= []).push({
         id: crypto.randomUUID(),
         createdAt: new Date().toISOString(),
+        deliveredAt: null,
+        readAt: null,
         delta: operationDelta,
         comment: operationComment,
         actorId: auth.sess.user.id,
@@ -1601,6 +1618,8 @@ async function route(req, res, pathname) {
           .slice(0, 500),
         status: "new",
         createdAt: new Date().toISOString(),
+        deliveredAt: null,
+        readAt: null,
         updatedAt: new Date().toISOString(),
       };
       const orders = readOrders();

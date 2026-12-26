@@ -875,6 +875,8 @@ actions.reload = $("#reload").onclick = () => { if (!boardSaving) load(); };
 window.onhashchange = route;
 setInterval(() => {
   if (!token || document.hidden || busy) return;
+  if (thread && modal.open) { readThread().catch(error); return; }
+  if (clientTab === "messages" && page.startsWith("admin")) { loadClientMessages().catch(error); return; }
   if (modal.open) {
     if (thread) readThread().catch(error);
     else api("me").catch(error);
@@ -1652,7 +1654,7 @@ function userProfile() {
   const recommendationsTab = `<section class="client-section"><h2>Рекомендации</h2><p class="empty">Рекомендаций пока нет.</p></section>`;
   const certificatesTab = `<section class="client-section"><h2>Сертификаты</h2>${loyaltyBanners(p.loyalty) || '<p class="empty">Сертификатов пока нет</p>'}</section>`;
   const ordersTabMarkup = `<section class="client-section"><div class="client-section-heading"><h2>Заказы</h2><span class="meta">${(p.orders || []).length} заказов</span></div><div class="client-orders-list">${clientOrderRows(p.orders)}</div></section>`;
-  const messageRows = clientMessagesUserId === u.id ? clientMessages.map((m) => `<div class="bubble ${m.senderRole === "admin" ? "mine" : ""}"><div class="text">${esc(m.body)}</div><small>${esc(date(m.createdAt))}</small></div>`).join("") : "";
+  const messageRows = clientMessagesUserId === u.id ? clientMessages.map((m) => `<div class="bubble ${m.senderRole === "admin" ? "mine" : ""}"><div class="text">${esc(m.body)}</div><small>${esc(date(m.createdAt))}${m.senderRole === "admin" ? (m.readAt ? " · Прочитано" : m.deliveredAt ? " · Доставлено" : " · Отправлено") : ""}</small></div>`).join("") : "";
   const messagesTab = `<section class="client-section client-message-panel"><div class="client-section-heading"><h2>Сообщения клиенту</h2><span class="meta">История переписки</span></div><p class="hint">Сообщения сохраняются в истории поддержки и будут доступны клиенту после следующего входа на сайт.</p><div class="chat client-profile-chat">${messageRows || (clientMessagesUserId === u.id ? '<p class="empty">Сообщений пока нет</p>' : '<p class="empty">Загрузка переписки…</p>')}</div><label class="client-message-compose">Новое сообщение<textarea id="clientProfileMessage" maxlength="3000" rows="3" placeholder="Напишите сообщение клиенту"></textarea></label><button type="button" class="primary" data-action="sendClientMessage" data-id="${esc(u.id)}">Отправить сообщение</button></section>`;
   const content = clientTab === "operations" ? operationsTab : clientTab === "points" ? pointsTab : clientTab === "recommendations" ? recommendationsTab : clientTab === "certificates" ? certificatesTab : clientTab === "orders" ? ordersTabMarkup : clientTab === "messages" ? messagesTab : infoTab;
   return stack(top, clientProfileTabs(), content);
@@ -1839,7 +1841,7 @@ async function readThread() {
     items
       .map(
         (m) =>
-          `<div class="bubble ${m.senderRole === "admin" ? "mine" : ""}"><div class="text">${esc(m.body)}</div><small>${date(m.createdAt)}</small>${admin() ? del("deleteMessage", m.id) : ""}</div>`
+          `<div class="bubble ${m.senderRole === "admin" ? "mine" : ""}"><div class="text">${esc(m.body)}</div><small>${date(m.createdAt)}${m.senderRole === "admin" ? (m.readAt ? " · Прочитано" : m.deliveredAt ? " · Доставлено" : " · Отправлено") : ""}</small>${admin() ? del("deleteMessage", m.id) : ""}</div>`
       )
       .join("") || "Диалог пуст";
   if (box.dataset.last !== JSON.stringify(items)) {
